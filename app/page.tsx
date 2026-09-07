@@ -1,14 +1,11 @@
 "use client";
-
-import { PreviewMessage } from "@/components/message";
-import { getDesktopURL } from "@/lib/e2b/utils";
-import { useScrollToBottom } from "@/lib/use-scroll-to-bottom";
+import { useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
-import { useEffect, useState } from "react";
+import { DefaultChatTransport } from "ai";
+import { PreviewMessage } from "@/components/message";
 import { Input } from "@/components/input";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
-import { DeployButton, ProjectInfo } from "@/components/project-info";
+import { ProjectInfo } from "@/components/project-info";
 import { AISDKLogo } from "@/components/icons";
 import { PromptSuggestions } from "@/components/prompt-suggestions";
 import {
@@ -16,297 +13,250 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
-import { ABORTED } from "@/lib/utils";
+import { useScrollToBottom } from "@/lib/use-scroll-to-bottom";
+import { useDesktop } from "@/lib/use-desktop";
+import { responseError } from "@/lib/desktop";
+import type { AgentUIMessage } from "@/lib/ai/types";
+
+const transport = new DefaultChatTransport<AgentUIMessage>({
+  api: "/api/chat",
+  fetch: async (input, init) => {
+    const response = await fetch(input, init);
+    if (!response.ok)
+      throw await responseError(
+        response,
+        "The model request failed. Please retry.",
+      );
+    return response;
+  },
+});
 
 export default function Chat() {
-  // Create separate refs for mobile and desktop to ensure both scroll properly
-  const [desktopContainerRef, desktopEndRef] = useScrollToBottom();
-  const [mobileContainerRef, mobileEndRef] = useScrollToBottom();
+  const [input, setInput] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
+  const manualStop = useRef(false);
+  const submittingRef = useRef(false);
+  const attempt = useRef(0);
+  const desktop = useDesktop();
+  const [containerRef, endRef] = useScrollToBottom();
+  const { messages, sendMessage, status, stop, error, clearError } =
+    useChat<AgentUIMessage>({
+      transport,
+      onFinish: ({ message, isAbort, isError, isDisconnect }) => {
+        if (manualStop.current) return;
+        const failedTool = message.parts.some(
+          (part) =>
+            (part.type === "tool-computer" || part.type === "tool-bash") &&
+            part.state === "output-error",
+        );
+        const hasOperations = message.parts.some(
+          (part) => part.type === "tool-computer" || part.type === "tool-bash",
+        );
+        if (
+          failedTool ||
+          isAbort ||
+          isDisconnect ||
+          (isError && hasOperations)
+        ) {
+          setRecoveryMessage(
+            "The task ended with an uncertain outcome. The affected desktop is being ended; your next task will start a new desktop.",
+          );
+          void desktop.end();
+        }
+      },
+    });
+  const busy =
+    submitting ||
+    status === "submitted" ||
+    status === "streaming" ||
+    desktop.phase === "preparing" ||
+    desktop.phase === "stopping";
 
-  const [isInitializing, setIsInitializing] = useState(true);
-  const [streamUrl, setStreamUrl] = useState<string | null>(null);
-  const [sandboxId, setSandboxId] = useState<string | null>(null);
-
-  const {
-    messages,
-    input,
-    handleInputChange,
-    handleSubmit,
-    status,
-    stop: stopGeneration,
-    append,
-    setMessages,
-  } = useChat({
-    api: "/api/chat",
-    id: sandboxId ?? undefined,
-    body: {
-      sandboxId,
-    },
-    maxSteps: 30,
-    onError: (error) => {
-      console.error(error);
-      toast.error("There was an error", {
-        description: "Please try again later.",
-        richColors: true,
-        position: "top-center",
-      });
-    },
-  });
-
-  const stop = () => {
-    stopGeneration();
-
-    const lastMessage = messages.at(-1);
-    const lastMessageLastPart = lastMessage?.parts.at(-1);
+  const submit = async (text: string) => {
     if (
-      lastMessage?.role === "assistant" &&
-      lastMessageLastPart?.type === "tool-invocation"
-    ) {
-      setMessages((prev) => [
-        ...prev.slice(0, -1),
-        {
-          ...lastMessage,
-          parts: [
-            ...lastMessage.parts.slice(0, -1),
-            {
-              ...lastMessageLastPart,
-              toolInvocation: {
-                ...lastMessageLastPart.toolInvocation,
-                state: "result",
-                result: ABORTED,
-              },
-            },
-          ],
-        },
-      ]);
-    }
-  };
-
-  const isLoading = status !== "ready";
-
-  const refreshDesktop = async () => {
+      !text.trim() ||
+      submittingRef.current ||
+      status === "submitted" ||
+      status === "streaming" ||
+      desktop.phase === "stopping"
+    )
+      return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    setStopped(false);
+    setRecoveryMessage(null);
+    clearError();
+    const run = ++attempt.current;
     try {
-      setIsInitializing(true);
-      const { streamUrl, id } = await getDesktopURL(sandboxId || undefined);
-      // console.log("Refreshed desktop connection with ID:", id);
-      setStreamUrl(streamUrl);
-      setSandboxId(id);
-    } catch (err) {
-      console.error("Failed to refresh desktop:", err);
+      const connection = await desktop.prepare("task");
+      if (run !== attempt.current) return;
+      setInput((draft) => (draft === text ? "" : draft));
+      await sendMessage({ text }, { body: { token: connection.token } });
+    } catch {
+      // Desktop failures are displayed by useDesktop; the draft remains available.
     } finally {
-      setIsInitializing(false);
+      if (run === attempt.current) {
+        submittingRef.current = false;
+        setSubmitting(false);
+      }
     }
   };
 
-  // Kill desktop on page close
-  useEffect(() => {
-    if (!sandboxId) return;
-
-    // Function to kill the desktop - just one method to reduce duplicates
-    const killDesktop = () => {
-      if (!sandboxId) return;
-
-      // Use sendBeacon which is best supported across browsers
-      navigator.sendBeacon(
-        `/api/kill-desktop?sandboxId=${encodeURIComponent(sandboxId)}`,
-      );
-    };
-
-    // Detect iOS / Safari
-    const isIOS =
-      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
-
-    // Choose exactly ONE event handler based on the browser
-    if (isIOS || isSafari) {
-      // For Safari on iOS, use pagehide which is most reliable
-      window.addEventListener("pagehide", killDesktop);
-
-      return () => {
-        window.removeEventListener("pagehide", killDesktop);
-        // Also kill desktop when component unmounts
-        killDesktop();
-      };
-    } else {
-      // For all other browsers, use beforeunload
-      window.addEventListener("beforeunload", killDesktop);
-
-      return () => {
-        window.removeEventListener("beforeunload", killDesktop);
-        // Also kill desktop when component unmounts
-        killDesktop();
-      };
+  const stopTask = async () => {
+    attempt.current++;
+    submittingRef.current = false;
+    setSubmitting(false);
+    setStopped(true);
+    manualStop.current = true;
+    try {
+      await stop();
+      await desktop.end();
+    } finally {
+      manualStop.current = false;
     }
-  }, [sandboxId]);
-
-  useEffect(() => {
-    // Initialize desktop and get stream URL when the component mounts
-    const init = async () => {
-      try {
-        setIsInitializing(true);
-
-        // Use the provided ID or create a new one
-        const { streamUrl, id } = await getDesktopURL(sandboxId ?? undefined);
-
-        setStreamUrl(streamUrl);
-        setSandboxId(id);
-      } catch (err) {
-        console.error("Failed to initialize desktop:", err);
-        toast.error("Failed to initialize desktop");
-      } finally {
-        setIsInitializing(false);
-      }
-    };
-
-    init();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  };
 
   return (
-    <div className="flex h-dvh relative">
-      {/* Mobile/tablet banner */}
-      <div className="flex items-center justify-center fixed left-1/2 -translate-x-1/2 top-5 shadow-md text-xs mx-auto rounded-lg h-8 w-fit bg-blue-600 text-white px-3 py-2 text-left z-50 xl:hidden">
-        <span>Headless mode</span>
-      </div>
-
-      {/* Resizable Panels */}
-      <div className="w-full hidden xl:block">
-        <ResizablePanelGroup direction="horizontal" className="h-full">
-          {/* Desktop Stream Panel */}
-          <ResizablePanel
-            defaultSize={70}
-            minSize={40}
-            className="bg-black relative items-center justify-center"
-          >
-            {streamUrl ? (
-              <>
-                <iframe
-                  src={streamUrl}
-                  className="w-full h-full"
-                  style={{
-                    transformOrigin: "center",
-                    width: "100%",
-                    height: "100%",
-                  }}
-                  allow="autoplay"
-                />
-                <Button
-                  onClick={refreshDesktop}
-                  className="absolute top-2 right-2 bg-black/50 hover:bg-black/70 text-white px-3 py-1 rounded text-sm z-10"
-                  disabled={isInitializing}
-                >
-                  {isInitializing ? "Creating desktop..." : "New desktop"}
-                </Button>
-              </>
-            ) : (
-              <div className="flex items-center justify-center h-full text-white">
-                {isInitializing
-                  ? "Initializing desktop..."
-                  : "Loading stream..."}
-              </div>
-            )}
-          </ResizablePanel>
-
-          <ResizableHandle withHandle />
-
-          {/* Chat Interface Panel */}
-          <ResizablePanel
-            defaultSize={30}
-            minSize={25}
-            className="flex flex-col border-l border-zinc-200"
-          >
-            <div className="bg-white py-4 px-4 flex justify-between items-center">
-              <AISDKLogo />
-              <DeployButton />
-            </div>
-
-            <div
-              className="flex-1 space-y-6 py-4 overflow-y-auto px-4"
-              ref={desktopContainerRef}
-            >
-              {messages.length === 0 ? <ProjectInfo /> : null}
-              {messages.map((message, i) => (
-                <PreviewMessage
-                  message={message}
-                  key={message.id}
-                  isLoading={isLoading}
-                  status={status}
-                  isLatestMessage={i === messages.length - 1}
-                />
-              ))}
-              <div ref={desktopEndRef} className="pb-2" />
-            </div>
-
-            {messages.length === 0 && (
-              <PromptSuggestions
-                disabled={isInitializing}
-                submitPrompt={(prompt: string) =>
-                  append({ role: "user", content: prompt })
-                }
-              />
-            )}
-            <div className="bg-white">
-              <form onSubmit={handleSubmit} className="p-4">
-                <Input
-                  handleInputChange={handleInputChange}
-                  input={input}
-                  isInitializing={isInitializing}
-                  isLoading={isLoading}
-                  status={status}
-                  stop={stop}
-                />
-              </form>
-            </div>
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      </div>
-
-      {/* Mobile View (Chat Only) */}
-      <div className="w-full xl:hidden flex flex-col">
-        <div className="bg-white py-4 px-4 flex justify-between items-center">
-          <AISDKLogo />
-          <DeployButton />
-        </div>
-
-        <div
-          className="flex-1 space-y-6 py-4 overflow-y-auto px-4"
-          ref={mobileContainerRef}
-        >
-          {messages.length === 0 ? <ProjectInfo /> : null}
-          {messages.map((message, i) => (
-            <PreviewMessage
-              message={message}
-              key={message.id}
-              isLoading={isLoading}
-              status={status}
-              isLatestMessage={i === messages.length - 1}
-            />
-          ))}
-          <div ref={mobileEndRef} className="pb-2" />
-        </div>
-
-        {messages.length === 0 && (
-          <PromptSuggestions
-            disabled={isInitializing}
-            submitPrompt={(prompt: string) =>
-              append({ role: "user", content: prompt })
+    <div className="flex h-dvh flex-col">
+      <header className="flex shrink-0 items-center justify-between border-b px-4 py-3">
+        <AISDKLogo />
+        <div className="flex items-center gap-3">
+          <span className="text-sm" role="status">
+            {desktop.phase === "preparing"
+              ? "Preparing desktop..."
+              : desktop.phase === "stopping"
+                ? "Stopping desktop..."
+                : desktop.connection
+                  ? "Desktop ready"
+                  : "Desktop not started"}
+          </span>
+          <Button
+            disabled={busy}
+            onClick={() =>
+              void (
+                desktop.connection ? desktop.end() : desktop.prepare()
+              ).catch(() => undefined)
             }
-          />
-        )}
-        <div className="bg-white">
-          <form onSubmit={handleSubmit} className="p-4">
+          >
+            {desktop.connection ? "End desktop" : "Start desktop"}
+          </Button>
+        </div>
+      </header>
+      <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1">
+        <ResizablePanel
+          defaultSize={65}
+          minSize={35}
+          className="hidden bg-zinc-950 md:block"
+        >
+          {desktop.connection ? (
+            <iframe
+              title="Remote desktop"
+              src={desktop.connection.streamUrl}
+              className="h-full w-full"
+              allow="autoplay"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center p-6 text-center text-zinc-300">
+              <p>
+                {desktop.phase === "preparing"
+                  ? "Preparing your desktop..."
+                  : "Send a task or select Start desktop when you are ready."}
+              </p>
+            </div>
+          )}
+        </ResizablePanel>
+        <ResizableHandle withHandle className="hidden md:flex" />
+        <ResizablePanel
+          defaultSize={35}
+          minSize={25}
+          className="flex min-w-0 flex-col"
+        >
+          <div
+            ref={containerRef}
+            className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4"
+          >
+            {!messages.length && <ProjectInfo />}
+            {messages.map((message) => (
+              <PreviewMessage
+                key={message.id}
+                message={message}
+                status={message.id === messages.at(-1)?.id ? status : "ready"}
+              />
+            ))}
+            <div ref={endRef} />
+          </div>
+          {desktop.error && (
+            <p
+              role="alert"
+              className="mx-4 rounded border border-red-200 p-3 text-sm text-red-700"
+            >
+              {desktop.error}
+            </p>
+          )}
+          {error && (
+            <div
+              role="alert"
+              className="mx-4 rounded border border-red-200 p-3 text-sm text-red-700"
+            >
+              <p>{error.message}</p>
+              <Button
+                variant="outline"
+                className="mt-2"
+                onClick={() => {
+                  clearError();
+                  setInput(
+                    messages
+                      .filter((message) => message.role === "user")
+                      .at(-1)
+                      ?.parts.filter((part) => part.type === "text")
+                      .map((part) => part.text)
+                      .join("\n") ?? "",
+                  );
+                }}
+              >
+                Edit and retry
+              </Button>
+            </div>
+          )}
+          {recoveryMessage && (
+            <p role="status" className="px-4 text-sm text-amber-700">
+              {recoveryMessage}
+            </p>
+          )}
+          {stopped && (
+            <p role="status" className="px-4 text-sm text-amber-700">
+              Task stopped. Completed actions are not undone; remote cleanup may
+              take time.
+            </p>
+          )}
+          {!messages.length && (
+            <PromptSuggestions
+              disabled={busy}
+              submitPrompt={(text) => {
+                setInput(text);
+                void submit(text);
+              }}
+            />
+          )}
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit(input);
+            }}
+            className="p-4"
+          >
             <Input
-              handleInputChange={handleInputChange}
               input={input}
-              isInitializing={isInitializing}
-              isLoading={isLoading}
-              status={status}
-              stop={stop}
+              handleInputChange={(event) => setInput(event.target.value)}
+              busy={busy}
+              stopping={desktop.phase === "stopping"}
+              stop={() => void stopTask()}
             />
           </form>
-        </div>
-      </div>
+        </ResizablePanel>
+      </ResizablePanelGroup>
     </div>
   );
 }

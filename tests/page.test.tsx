@@ -1,0 +1,258 @@
+// @vitest-environment jsdom
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createUIMessageStreamResponse, type UIMessageChunk } from "ai";
+import Chat from "@/app/page";
+
+const desktop = {
+  id: "desktop-1",
+  token: "test-desktop-token",
+  streamUrl: "https://desktop.e2b.app",
+};
+beforeEach(() => {
+  Object.assign(Element.prototype, { scrollIntoView: vi.fn() });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  // JSDOM has no layout; a zero-sized divider otherwise intercepts every pointer event.
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: HTMLElement) {
+      return this.hasAttribute("data-resize-handle")
+        ? new DOMRect(600, 0, 4, 800)
+        : new DOMRect(0, 0, 500, 800);
+    },
+  );
+});
+afterEach(cleanup);
+
+describe("page preparation and recovery", () => {
+  it("does not create a desktop or call the model on mount, including StrictMode", () => {
+    render(
+      <StrictMode>
+        <Chat />
+      </StrictMode>,
+    );
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Start desktop" })).toBeDefined();
+    expect(screen.queryByTitle("Remote desktop")).toBeNull();
+  });
+  it("ends loading, keeps the draft, and permits retry after desktop failure", async () => {
+    const user = userEvent.setup();
+    const network = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ error: "Desktop could not start. Please retry." }),
+          { status: 502 },
+        ),
+      );
+    vi.stubGlobal("fetch", network);
+    render(<Chat />);
+    await user.type(
+      screen.getByRole("textbox", { name: "Task" }),
+      "Take a screenshot",
+    );
+    expect(screen.getByRole("textbox")).toHaveProperty(
+      "value",
+      "Take a screenshot",
+    );
+    expect(screen.getByRole("button", { name: "Send task" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+    await user.click(screen.getByRole("button", { name: "Send task" }));
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Desktop could not start. Please retry.",
+    );
+    expect(screen.getByRole("textbox")).toHaveProperty(
+      "value",
+      "Take a screenshot",
+    );
+    expect(screen.getByRole("button", { name: "Send task" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+    network.mockResolvedValueOnce(Response.json(desktop));
+    await user.click(screen.getByRole("button", { name: "Start desktop" }));
+    expect(await screen.findByTitle("Remote desktop")).toHaveProperty(
+      "src",
+      desktop.streamUrl + "/",
+    );
+    expect(network.mock.calls.every(([url]) => url === "/api/desktop")).toBe(
+      true,
+    );
+  });
+  it("shares preparation when Send is pressed while Start desktop is pending", async () => {
+    const user = userEvent.setup();
+    let resolveDesktop!: (response: Response) => void;
+    const network = vi.fn<typeof fetch>().mockImplementation((url) =>
+      url === "/api/desktop"
+        ? new Promise((resolve) => {
+            resolveDesktop = resolve;
+          })
+        : Promise.resolve(
+            new Response(JSON.stringify({ error: "Test model error" }), {
+              status: 502,
+            }),
+          ),
+    );
+    vi.stubGlobal("fetch", network);
+    render(<Chat />);
+    await user.click(screen.getByRole("button", { name: "Start desktop" }));
+    await user.type(screen.getByRole("textbox"), "Take a screenshot{Enter}");
+    expect(
+      network.mock.calls.filter(([url]) => url === "/api/desktop"),
+    ).toHaveLength(1);
+    resolveDesktop(Response.json(desktop));
+    await waitFor(() =>
+      expect(
+        network.mock.calls.filter(([url]) => url === "/api/chat"),
+      ).toHaveLength(1),
+    );
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Test model errorEdit and retry",
+    );
+  });
+  it("renders progressive text and a failed tool, then allows a new task", async () => {
+    const user = userEvent.setup();
+    let writer!: ReadableStreamDefaultController<UIMessageChunk>;
+    const response = createUIMessageStreamResponse({
+      stream: new ReadableStream<UIMessageChunk>({
+        start(controller) {
+          writer = controller;
+        },
+      }),
+    });
+    const network = vi
+      .fn<typeof fetch>()
+      .mockImplementation((url) =>
+        Promise.resolve(
+          url === "/api/desktop" ? Response.json(desktop) : response,
+        ),
+      );
+    vi.stubGlobal("fetch", network);
+    render(<Chat />);
+    await user.type(screen.getByRole("textbox"), "Take a screenshot");
+    await user.click(screen.getByRole("button", { name: "Send task" }));
+    await waitFor(() => expect(network).toHaveBeenCalledTimes(2));
+    writer.enqueue({ type: "start", messageId: "assistant-1" });
+    writer.enqueue({ type: "text-start", id: "text-1" });
+    writer.enqueue({
+      type: "text-delta",
+      id: "text-1",
+      delta: "Checking the desktop",
+    });
+    expect(await screen.findByText("Checking the desktop")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Stop task" })).toBeDefined();
+    writer.enqueue({ type: "text-end", id: "text-1" });
+    writer.enqueue({
+      type: "tool-input-available",
+      toolName: "computer",
+      toolCallId: "call-1",
+      input: { action: "screenshot" },
+    });
+    writer.enqueue({
+      type: "tool-output-error",
+      toolCallId: "call-1",
+      errorText: "Screenshot failed. Please retry.",
+    });
+    writer.enqueue({ type: "finish", finishReason: "stop" });
+    writer.close();
+    expect(await screen.findByLabelText("screenshot: Failed")).toBeDefined();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Send task" })).toBeDefined(),
+    );
+    await user.type(screen.getByRole("textbox"), "Try the screenshot again");
+    expect(screen.getByRole("button", { name: "Send task" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+    expect(screen.queryByTitle("Remote desktop")).toBeNull();
+    expect(
+      network.mock.calls.some(([url]) => url === "/api/kill-desktop"),
+    ).toBe(true);
+    network.mockImplementation((url) =>
+      Promise.resolve(
+        url === "/api/desktop"
+          ? Response.json({
+              ...desktop,
+              id: "replacement",
+              token: "replacement-token",
+              streamUrl: "https://replacement.e2b.app",
+            })
+          : Response.json({ error: "Test request failure" }, { status: 502 }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Send task" }));
+    await waitFor(() =>
+      expect(
+        network.mock.calls.filter(([url]) => url === "/api/chat"),
+      ).toHaveLength(2),
+    );
+    const latest = network.mock.calls
+      .filter(([url]) => url === "/api/chat")
+      .at(-1);
+    expect(JSON.parse(String(latest?.[1]?.body)).token).toBe(
+      "replacement-token",
+    );
+  });
+  it("ignores a late desktop response after Stop and keeps a subsequent attempt separate", async () => {
+    const user = userEvent.setup();
+    let resolveOld!: (response: Response) => void;
+    const replacement = {
+      ...desktop,
+      id: "desktop-2",
+      token: "token-2",
+      streamUrl: "https://second.e2b.app",
+    };
+    const network = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOld = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(Response.json(replacement))
+      .mockResolvedValueOnce(
+        Response.json({ error: "Test model error" }, { status: 502 }),
+      );
+    vi.stubGlobal("fetch", network);
+    render(<Chat />);
+    await user.type(screen.getByRole("textbox"), "Take a screenshot");
+    await user.click(screen.getByRole("button", { name: "Send task" }));
+    await user.click(screen.getByRole("button", { name: "Stop task" }));
+    expect(network.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Send task" }));
+    await screen.findByRole("alert");
+    await act(async () => {
+      resolveOld(Response.json(desktop));
+    });
+    expect(screen.getByTitle("Remote desktop")).toHaveProperty(
+      "src",
+      replacement.streamUrl + "/",
+    );
+    expect(network).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(String(network.mock.calls[2][1]?.body)).token).toBe(
+      replacement.token,
+    );
+    await user.click(screen.getByRole("button", { name: "Edit and retry" }));
+    expect(screen.getByRole("textbox")).toHaveProperty(
+      "value",
+      "Take a screenshot",
+    );
+    expect(screen.getByRole("button", { name: "Send task" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+});
