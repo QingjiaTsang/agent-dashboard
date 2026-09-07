@@ -3,11 +3,11 @@ import { useAtomValue, useSetAtom } from "jotai";
 import {
   eventErrorAtom,
   eventSummaryAtom,
-  selectedEventAtom,
   selectedEventRecordAtom,
   sessionEventsAtom,
 } from "@/lib/events/store";
 import type { AgentEvent } from "@/lib/events/schema";
+import { inspectEventAtom } from "@/lib/workspace-view";
 
 export function eventDuration(event: AgentEvent) {
   return event.duration === null
@@ -22,11 +22,11 @@ export function EventDebug() {
   const summary = useAtomValue(eventSummaryAtom);
   const error = useAtomValue(eventErrorAtom);
   const selected = useAtomValue(selectedEventRecordAtom);
-  const select = useSetAtom(selectedEventAtom);
+  const select = useSetAtom(inspectEventAtom);
   return (
     <section
       aria-label="Execution events"
-      className="border-t px-4 py-2 text-xs"
+      className="shrink-0 border-t px-4 py-2 text-xs [overflow-wrap:anywhere]"
     >
       <p role="status">Agent: {summary.agentStatus}</p>
       {error && (
@@ -35,10 +35,10 @@ export function EventDebug() {
         </p>
       )}
       <details className="mt-1">
-        <summary className="cursor-pointer py-1 font-medium">
+        <summary className="cursor-pointer py-2 font-medium">
           Debug · {events.length} events
         </summary>
-        <div className="max-h-56 space-y-2 overflow-auto py-2">
+        <div className="max-h-[min(14rem,25dvh)] space-y-2 overflow-auto overscroll-contain py-2">
           <p>
             Tool attempts:{" "}
             {Object.entries(summary.tools)
@@ -58,7 +58,7 @@ export function EventDebug() {
                   type="button"
                   onClick={() => select(event.id)}
                   aria-pressed={selected?.id === event.id}
-                  className="w-full rounded border px-2 py-1 text-left focus-visible:ring-2"
+                  className="min-h-11 w-full rounded border px-2 py-2 text-left focus-visible:ring-2"
                 >
                   {event.sequence.join(".")} · {event.source} ·{" "}
                   {event.type === "desktop" || event.type === "pointer"

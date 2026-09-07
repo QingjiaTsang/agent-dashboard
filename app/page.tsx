@@ -7,28 +7,22 @@ import {
   WorkspaceWarning,
   StorageNotice,
 } from "@/components/session-navigation";
-import { ChatPanel } from "@/components/chat-panel";
-import { DesktopPanel } from "@/components/desktop-panel";
-import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from "@/components/ui/resizable";
+import { WorkspacePanels } from "@/components/workspace-panels";
 
 export default function Chat() {
   return (
     <Provider>
       <DesktopProvider>
-        <main className="flex h-dvh min-w-0 flex-col overflow-hidden bg-zinc-50 text-zinc-900">
-          <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b bg-white px-5">
-            <div className="flex items-center gap-3">
+        <main className="flex h-[var(--workspace-height,100dvh)] min-w-0 flex-col overflow-hidden bg-zinc-50 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-zinc-900 touch:[&_button]:min-h-11 touch:[&_summary]:min-h-11">
+          <header className="flex min-h-16 shrink-0 items-center justify-between gap-2 border-b bg-white px-3 sm:px-5 compact:min-h-14 [@media(height<500px)]:min-h-12">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <span className="flex size-8 items-center justify-center rounded-lg bg-zinc-900 text-white">
                 <Monitor className="size-4" />
               </span>
               <span className="text-sm font-semibold tracking-tight">
                 Agent workspace
               </span>
-              <span className="hidden border-l pl-3 text-xs text-zinc-500 sm:inline">
+              <span className="hidden border-l pl-3 text-xs text-zinc-500 lg:inline">
                 Observe. Inspect. Continue.
               </span>
             </div>
@@ -36,23 +30,7 @@ export default function Chat() {
           </header>
           <WorkspaceWarning />
           <StorageNotice />
-          <ResizablePanelGroup
-            direction="horizontal"
-            keyboardResizeBy={5}
-            className="min-h-0 flex-1"
-          >
-            <ResizablePanel id="chat" defaultSize={43} minSize={36}>
-              <ChatPanel />
-            </ResizablePanel>
-            <ResizableHandle
-              withHandle
-              aria-label="Resize chat and desktop"
-              className="z-10"
-            />
-            <ResizablePanel id="desktop" defaultSize={57} minSize={40}>
-              <DesktopPanel />
-            </ResizablePanel>
-          </ResizablePanelGroup>
+          <WorkspacePanels />
         </main>
       </DesktopProvider>
     </Provider>

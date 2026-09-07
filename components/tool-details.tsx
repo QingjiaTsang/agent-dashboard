@@ -8,10 +8,12 @@ import {
   selectedEventRecordAtom,
 } from "@/lib/events/store";
 import { EventDuration } from "./event-duration";
+import { workspaceViewAtom } from "@/lib/workspace-view";
 
 export function ToolDetails() {
   const event = useAtomValue(selectedEventRecordAtom);
   const select = useSetAtom(selectedEventAtom);
+  const setView = useSetAtom(workspaceViewAtom);
   const imageId =
     event?.type === "screenshot" ? event.payload.imageId : undefined;
   const capture = useAtomValue(
@@ -27,10 +29,15 @@ export function ToolDetails() {
   return (
     <section
       aria-label="Tool details"
-      className="max-h-[48%] shrink-0 overflow-y-auto border-t bg-white"
+      id="workspace-details"
+      className="max-h-[48%] shrink-0 overflow-y-auto overscroll-contain border-t bg-white [overflow-wrap:anywhere] compact:min-h-0 compact:max-h-none compact:flex-1 compact:border-t-0 compact:group-data-[view=desktop]/workspace:hidden"
     >
       <div className="sticky top-0 z-10 flex min-h-12 items-center justify-between border-b bg-white px-4">
-        <h2 className="flex items-center gap-2 text-xs font-semibold">
+        <h2
+          id="workspace-details-heading"
+          tabIndex={-1}
+          className="flex items-center gap-2 text-xs font-semibold outline-none"
+        >
           <ScanSearch className="size-4 text-zinc-500" />
           {event ? `${event.type} details` : "Tool inspector"}
         </h2>
@@ -38,8 +45,11 @@ export function ToolDetails() {
           <button
             type="button"
             aria-label="Close tool details"
-            className="rounded p-1.5 hover:bg-zinc-100 focus-visible:ring-2"
-            onClick={() => select(null)}
+            className="flex size-11 items-center justify-center rounded hover:bg-zinc-100 focus-visible:ring-2"
+            onClick={() => {
+              select(null);
+              setView("chat");
+            }}
           >
             <X className="size-4" />
           </button>
@@ -47,8 +57,8 @@ export function ToolDetails() {
       </div>
       {!event ? (
         <p className="px-4 py-5 text-xs leading-5 text-zinc-500">
-          Select a tool card or Debug event to inspect its result. The live
-          desktop stays connected above.
+          Select a tool card or Debug event to inspect its result. Your live
+          desktop stays connected while you inspect.
         </p>
       ) : (
         <div className="space-y-4 p-4 text-sm">
@@ -91,7 +101,7 @@ export function ToolDetails() {
                   <a
                     href={`data:${capture.mediaType};base64,${capture.data}`}
                     download={`screenshot-${capture.id}.png`}
-                    className="mt-2 inline-block text-xs underline"
+                    className="mt-2 inline-flex min-h-11 items-center text-xs underline"
                   >
                     Download full-resolution capture
                   </a>
@@ -149,7 +159,7 @@ export function ToolDetails() {
             )
           )}
           <details>
-            <summary className="cursor-pointer text-xs font-medium">
+            <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium">
               Structured event data
             </summary>
             <pre

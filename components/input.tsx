@@ -22,12 +22,15 @@ export function Input({
       <textarea
         aria-label="Task"
         rows={2}
-        className="max-h-40 min-h-16 w-full resize-y bg-transparent px-2 py-1 text-sm outline-none"
+        className="max-h-40 min-h-16 w-full resize-y bg-transparent px-2 py-1 text-base outline-none md:text-sm compact:resize-none compact:text-base [@media(height<500px)]:h-9 [@media(height<500px)]:min-h-9"
         value={input}
         placeholder="Ask the agent to do something…"
         onChange={handleInputChange}
         onKeyDown={(event) => {
           if (
+            (event.currentTarget.ownerDocument.defaultView?.matchMedia?.(
+              "(hover: hover) and (pointer: fine)",
+            ).matches ?? true) &&
             event.key === "Enter" &&
             !event.shiftKey &&
             !event.nativeEvent.isComposing
@@ -38,8 +41,13 @@ export function Input({
         }}
       />
       <div className="flex items-center justify-between gap-2 px-1">
-        <span className="text-[10px] text-zinc-400">
-          Enter to send · Shift + Enter for a new line
+        <span className="text-[10px] text-zinc-500">
+          <span className="touch:hidden">
+            Enter to send · Shift + Enter for a new line
+          </span>
+          <span className="hidden touch:inline">
+            Write a task, then tap send
+          </span>
         </span>
         {busy ? (
           <button
@@ -47,7 +55,7 @@ export function Input({
             aria-label="Stop task"
             onClick={stop}
             disabled={stopping}
-            className="rounded-lg bg-zinc-900 p-2 text-white disabled:opacity-50"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-zinc-900 text-white disabled:opacity-50"
           >
             <Square className="size-4" />
           </button>
@@ -56,7 +64,7 @@ export function Input({
             type="submit"
             aria-label="Send task"
             disabled={blocked || !input.trim()}
-            className="rounded-lg bg-zinc-900 p-2 text-white disabled:opacity-30"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-zinc-900 text-white disabled:opacity-30"
           >
             <ArrowUp className="size-4" />
           </button>

@@ -127,13 +127,14 @@
   }
 }
 
-/* Hide scrollbar for Chrome, Safari and Opera */
-/* ::-webkit-scrollbar {
-  display: none;
-} */
+@custom-variant compact {
+  @media (width < 48rem), (width < 64rem) and (height < 31.25rem) {
+    @slot;
+  }
+}
 
-/* Hide scrollbar for IE, Edge and Firefox */
-/* * {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-} */
+@custom-variant touch {
+  @media (hover: none), (pointer: coarse) {
+    @slot;
+  }
+}

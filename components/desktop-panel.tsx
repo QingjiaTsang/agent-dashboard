@@ -12,8 +12,12 @@ function DesktopToolbar() {
   const busy = useAtomValue(capacityAtom)?.sessionId === sessionId;
   const pending = desktop.phase === "preparing" || desktop.phase === "stopping";
   return (
-    <div className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-white px-4 py-2">
-      <h2 className="flex items-center gap-2 text-sm font-semibold">
+    <div className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-white px-4 py-2 compact:group-data-[view=details]/workspace:hidden compact:[&_button]:min-h-11">
+      <h2
+        id="workspace-desktop-heading"
+        tabIndex={-1}
+        className="flex items-center gap-2 text-sm font-semibold outline-none"
+      >
         <Monitor className="size-4 text-zinc-500" />
         Live desktop
       </h2>
@@ -78,7 +82,7 @@ function DesktopToolbar() {
 function DesktopSurface() {
   const { desktop } = useWorkspaceDesktop();
   return (
-    <div className="min-h-48 flex-1 overflow-hidden bg-zinc-100">
+    <div className="min-h-0 flex-1 overflow-auto bg-zinc-100 compact:group-data-[view=details]/workspace:hidden">
       {desktop.connection ? (
         <DesktopViewer
           key={`${desktop.connection.id}:${desktop.revision}`}
@@ -111,6 +115,7 @@ export function DesktopPanel() {
   return (
     <section
       aria-label="Desktop and tool details"
+      id="workspace-desktop"
       className="flex h-full min-w-0 flex-col"
     >
       <DesktopToolbar />
