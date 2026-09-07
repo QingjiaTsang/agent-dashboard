@@ -87,6 +87,8 @@ Relevant installed-version references: [AI SDK streaming data](https://ai-sdk.de
 
 The conversation is on the left and the desktop stays on the right at desktop/tablet widths. Drag the divider or focus it and use arrow keys. Tool cards select the inspector without executing another action. Historical screenshots include capture time and a full-resolution download; Bash exposes command, stdout, stderr, and exit code; other actions show their actual recorded arguments. Pending cards show explicitly estimated elapsed time; final durations remain server measurements. Long results scroll inside their region.
 
+On phones, use **Chat / Desktop / Details** to give each region the full screen width. Selecting a tool card or Debug event opens Details; closing it returns to Chat. The iframe stays mounted across these view changes and viewport rotation, preserving its connection. Tablets and desktops retain the resizable split. Tailwind's `compact` variant also selects this layout for short landscape phones. Touch Enter inserts a newline; tap Send to submit. The Sessions drawer supports touch, keyboard focus containment, Escape, and backdrop dismissal. Safe-area padding, 44px primary touch targets, 16px phone input, visual viewport sizing, and independently scrolling long content support smaller screens without disabling zoom.
+
 The viewer, toolbar, and inspector are separate siblings. Chat/event updates and the local elapsed timer cannot render the viewer through their parent. This isolation works in the uncompiled React component test, independently of the production React Compiler. Connection changes may legitimately update it. See [validation evidence](docs/validation.md) for measurement scope and deferred live checks.
 
 ## Sessions and recovery (M3)
@@ -128,7 +130,7 @@ Browser tests start the production build on port 3100 with live services forced 
 | Chromium tests           | Production page input/submission, safe disabled-service errors, simulated streamed tool failure, usable retry controls, and matching card/count/debug records                           |
 | Session/storage tests    | Background completion ownership, separate leases, unread/draft preservation, stop/delete/late updates, normalized image restoration, reload interruption, and quota/corruption recovery |
 
-Offline checks establish application behavior under controlled inputs. The separate live evidence addresses the model/desktop gates in spec sections 9–11, including hosted browser interaction and persisted full-resolution captures. Less-used action mappings and adversarial cancellation/storage cases retain deterministic coverage rather than exhaustive live testing. Optional two-task execution and phone-specific layouts are not advertised.
+Offline checks establish application behavior under controlled inputs. The separate live evidence addresses the model/desktop gates in spec sections 9–11, including hosted browser interaction and persisted full-resolution captures. Less-used action mappings and adversarial cancellation/storage cases retain deterministic coverage rather than exhaustive live testing. Optional two-task execution is not advertised. Responsive layout verification and its browser/device limits are recorded separately below.
 
 ## Source lineage and delivery
 

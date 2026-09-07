@@ -38,10 +38,15 @@ export function ChatPanel() {
   return (
     <section
       aria-label="Chat"
+      id="workspace-chat"
       className="flex h-full min-w-0 flex-col bg-white"
     >
-      <div className="flex h-14 shrink-0 items-center justify-between border-b px-5">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-4 compact:h-11 [@media(height<500px)]:hidden">
+        <h2
+          id="workspace-chat-heading"
+          tabIndex={-1}
+          className="flex items-center gap-2 text-sm font-semibold outline-none"
+        >
           <MessageSquare className="size-4 text-zinc-500" />
           Conversation
         </h2>
@@ -49,10 +54,10 @@ export function ChatPanel() {
       </div>
       <div
         ref={containerRef}
-        className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4"
+        className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-4 [overflow-wrap:anywhere]"
       >
         {!messages.length && (
-          <div className="mx-auto max-w-md py-8 lg:py-14">
+          <div className="mx-auto max-w-md py-4 sm:py-8 lg:py-14">
             <span className="mb-5 inline-flex size-11 items-center justify-center rounded-xl bg-orange-50 text-orange-700">
               <MessageSquare className="size-5" />
             </span>
@@ -159,7 +164,7 @@ export function ChatPanel() {
           event.preventDefault();
           void submit(input);
         }}
-        className="p-4"
+        className="shrink-0 p-3 sm:p-4 [@media(height<500px)]:py-2"
       >
         <Input
           input={input}

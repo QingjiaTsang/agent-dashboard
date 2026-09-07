@@ -12,6 +12,7 @@ import { EventDuration } from "./event-duration";
 import { Streamdown } from "streamdown";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { inspectEventAtom } from "@/lib/workspace-view";
 
 type ToolPart = Extract<
   AgentUIMessage["parts"][number],
@@ -33,7 +34,7 @@ function ToolCard({
       [metadata?.runId, part.toolCallId],
     ),
   );
-  const select = useSetAtom(selectedEventAtom);
+  const select = useSetAtom(inspectEventAtom);
   const selectedId = useAtomValue(selectedEventAtom);
   const output =
     part.type === "tool-computer" &&
@@ -91,7 +92,7 @@ function ToolCard({
           aria-pressed={event?.id === selectedId}
           onClick={() => event && select(event.id)}
           aria-label={`Inspect ${label} event`}
-          className="rounded text-left underline-offset-4 enabled:underline focus-visible:ring-2"
+          className="min-h-11 min-w-0 rounded text-left underline-offset-4 enabled:underline focus-visible:ring-2 [overflow-wrap:anywhere]"
         >
           {label}
         </button>
@@ -157,7 +158,10 @@ export function PreviewMessage({
 }) {
   const running = status === "submitted" || status === "streaming";
   return (
-    <div className="space-y-3" data-role={message.role}>
+    <div
+      className="min-w-0 space-y-3 [overflow-wrap:anywhere] [&_pre]:max-w-full [&_pre]:overflow-x-auto"
+      data-role={message.role}
+    >
       {message.parts.map((part, index) => {
         if (part.type === "text")
           return (

@@ -37,6 +37,13 @@ const desktop = {
 };
 beforeEach(() => {
   window.localStorage.clear();
+  // JSDOM does not implement the dialog top layer; real focus behavior is browser-tested.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+  };
   Object.assign(Element.prototype, { scrollIntoView: vi.fn() });
   vi.stubGlobal(
     "ResizeObserver",

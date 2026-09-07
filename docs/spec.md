@@ -1,6 +1,6 @@
 # AI Agent Dashboard Specification
 
-Version: 0.12 · Status: owner-approved product specification; deployed; hosted browser weather and session recovery verified
+Version: 0.13 · Status: owner-approved product specification; core deployed; Tailwind responsive extension locally verified
 
 This document defines the approved product and its acceptance criteria. The owner authorized a continuous local implementation goal covering M1 review, M2 dashboard, M3 sessions/recovery, offline verification, and reviewed local incremental commits. M0–M3 are implemented; local evidence is recorded in [validation.md](validation.md). The owner subsequently authorized bounded PackyAPI/E2B tests, visible browser testing, and changing models if needed. A complete real weather run passed with the existing Sonnet 4.6 model; results, costs, and remaining limits are recorded in [live-validation.md](live-validation.md). All acceptance requirements remain mandatory for delivery. The owner authorized reviewed incremental local commits after each independently verifiable stage, including these live-validation fixes. The owner subsequently authorized private repository creation/pushes, Vercel deployment, and transfer of the required local service keys into server environment settings. Collaborator invitations remain owner-managed.
 
@@ -26,7 +26,7 @@ The two supplied assignment documents are the source of assignment requirements.
 ### 2.1 Required scope and agreed priorities
 
 - Preserve real streaming chat, tool execution, and remote desktop functionality while adding the required dashboard features.
-- Support desktop and tablet use. Phone layouts are optional and follow completion of required features.
+- Support desktop, tablet, and phone use. The owner promoted the assignment's optional phone bonus to required fully responsive delivery after the core implementation. Implement responsive layout with Tailwind CSS utilities and variants.
 - Keep each session's messages, events, desktop, and running task isolated.
 - Allow browsing and switching sessions while work is running. Show a spinner for running sessions and a blue indicator for an unseen completed result.
 - Deliver a reliable single-running-task mode first. Evaluate two concurrently running sessions after the core flow works; retain single-task mode if two-task mode cannot be validated within available resources and time. Multiple stored sessions remain mandatory in either mode.
@@ -72,7 +72,7 @@ Durable background execution, cross-tab task coordination, multi-user/cloud-sync
 | R11 | Create, switch, delete, and list sessions; persist distinct message/event histories to localStorage; new sessions use separate VMs       | T4, A7             | AT06–AT10        |
 | R12 | Correct behavior under overlapping interactions and late responses                                                                       | AC                 | AT07–AT10        |
 | R13 | Private repository, English README, real incremental commits and milestone PRs, deployed app, narrated demonstration                     | TD, AN             | AT13             |
-| R14 | Phone usability, if time permits                                                                                                         | TB, Appendix Bonus | AT14, optional   |
+| R14 | Phone usability and touch controls (owner-required)                                                                                                         | TB, Appendix Bonus | AT14   |
 
 ## 4. Interface and user journey
 
@@ -98,7 +98,20 @@ The session navigation may collapse to preserve space. The main split is left ch
 
 Target verification viewports are 1440×900, 1024×768, and 768×1024. They are test examples, not the only supported sizes. Avoid whole-page horizontal overflow; long command output may scroll within its own region. Controls require accessible names, keyboard focus, and status text in addition to color. Announce major task state changes without announcing every streamed token.
 
-### 4.2 Example flow
+### 4.2 Responsive behavior (owner extension)
+
+- Use Tailwind CSS utilities for layout, spacing, overflow, touch targets, and breakpoint behavior. The `compact` custom Tailwind variant covers widths below 768px and landscape widths below 1024px when height is below 500px; `touch` covers coarse pointers or devices without hover. No separate responsive stylesheet or CSS layout rules are needed.
+- In compact layouts, expose **Chat**, **Desktop**, and **Details** view buttons. Each view uses the available width. A tool card or Debug event opens Details without executing the action again; closing Details returns to Chat. Focus follows explicit view changes.
+- Keep one component tree. Switching views only changes Tailwind display utilities; the existing desktop iframe, chat runtime, draft, and selected event remain mounted. Returning to tablet/desktop width restores the horizontal splitter and its current split. View changes do not create a VM or restart a task.
+- On tablets and desktops, retain simultaneous chat/desktop/inspector access and pointer/keyboard resizing. Short landscape phone layouts use compact views rather than squeezing two panels into an unusable height.
+- Sessions opens a modal drawer with native focus containment, Escape/backdrop dismissal, and focus return. Creating or selecting a session returns compact navigation to Chat. Keep create, select, and delete controls reachable in a scrolling list.
+- Use at least 44px touch targets for primary controls, 16px compact textarea text, safe-area padding, and available viewport height. Touch Enter inserts a newline; the visible Send button submits. Fine-pointer keyboards retain Enter-to-send and Shift+Enter-for-newline. Preserve browser zoom. Listen to the visual viewport for keyboard-driven height changes without replacing components.
+- Confine long commands, structured data, messages, screenshots, and expanded Debug content to their own scroll regions. Keep the composer and desktop lifecycle controls accessible in compact and short viewports.
+- A remote desktop is still a scaled view of its remote screen, not a mobile-native operating system. This change preserves the existing viewer and its input controls; it does not add a new VNC client or alter remote action coordinates.
+
+[TB, Appendix Bonus; owner request for fully responsive Tailwind CSS implementation]
+
+### 4.3 Example flow
 
 1. The user opens session A and sends “What's the weather in Dubai?”.
 2. A's desktop is prepared once. A displays a running spinner, and the model/tool loop starts.
@@ -330,7 +343,7 @@ Use deterministic checks for state transitions and real integration checks for p
 | AT11 | If advertising two-task mode, start A and B simultaneously, inspect each view, then stop/delete A. B continues on its own desktop with its own results. Reject a third run clearly. If this fails, document single-task mode and pass AT07 instead.                                                                                  |
 | AT12 | Run the selected stack's type, lint, and production build checks. Review application source, including inherited code that remains in the submission, for `any`, untyped boundary data, and unjustified suppression/casts. Event payloads narrow through discriminants; third-party declaration files are outside this source audit. |
 | AT13 | Complete the private repository and delivery checklist in section 11: author line, intended collaborators, genuine incremental commits and milestone PRs, reproducible English README, working deployment, and a five-minute video with sound demonstrating the required flow.                                                       |
-| AT14 | Optional: verify a practical phone layout and touch controls after required checks pass; document the tested phone behavior.                                                                                                                                                                                                         |
+| AT14 | Verify compact views at 320×568, 390×844, and 844×390; touch input, drawer keyboard focus, long content, short viewports, and iframe/draft continuity across views and breakpoints. Keep tablet/desktop resizing usable.                                                                                                                                                                                                         |
 
 ## 11. Implementation sequence and delivery
 
@@ -358,6 +371,6 @@ During authorized development, make small commits in real working order, each wi
 - Record a five-minute video **with sound** showing the split/resizing/debug features, `What's the weather in Dubai?`, session listing/switching/creation, and key code and decisions.
 - Keep confidential original assignment documents and secrets out of public destinations. Retain the supplied originals in the parent workspace.
 
-The assignment states a 24-hour deadline and an expected 2–4 hours of effort. The owner's actual start time and remaining time are not known; no schedule is inferred from this document's date. Prioritize required integration and architecture, then completeness and delivery, before optional concurrency or phone support. [TD, TB, assignment Timeframe and Evaluation Focus]
+The assignment states a 24-hour deadline and an expected 2–4 hours of effort. The owner's actual start time and remaining time are not known; no schedule is inferred from this document's date. Prioritize required integration and architecture, then completeness and delivery, before optional concurrency. The owner subsequently added fully responsive phone support to the delivery scope. [TD, TB, assignment Timeframe and Evaluation Focus]
 
 Repository-local Skills can document relevant, reviewed development guidance with provenance when that work is authorized. They are supporting material, not a substitute for working features, validation evidence, or a clear README. The current step does not install additional Skills or introduce commit automation.

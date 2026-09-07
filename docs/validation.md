@@ -1,6 +1,6 @@
 # Local validation evidence
 
-These checks use deterministic substitutes and do not certify real PackyAPI, E2B, or VNC behavior. Vitest injects fake credentials. The Next.js build and browser-test server may load local environment files, but live services are explicitly disabled. No owner credentials are used for model or E2B requests.
+These checks use deterministic substitutes and do not certify real PackyAPI, E2B, or VNC behavior. Vitest injects fake credentials. Test builds disable live services. UI checks either use a service-disabled server or intercept application API requests before loading the page; the responsive suite also aborts unmocked API and non-loopback requests. No owner credentials are used for model or E2B requests.
 
 ## M1 event flow
 
@@ -68,3 +68,18 @@ Final Vitest verification passed **79 tests in nine files** with `pnpm exec vite
 The standard computer-tool adapter passed all 81 Vitest tests, TypeScript, and ESLint. After clarifying the tool description to match explicit screenshot execution, the 33 provider/route tests passed again. Vercel built and deployed the final runtime commit `8ea0da7` successfully. Real hosted screenshot/Bash, visible-browser weather, background completion, 25 structured events, cleanup, and five-image restoration are recorded in [live-validation.md](live-validation.md).
 
 A later local production rebuild was stopped after prolonged build time; compilation had succeeded in 3.4 minutes, but the full build did not finish. This canceled attempt is not recorded as a successful build, and the eleven production Chromium scenarios were not rerun against it. Their preceding recorded result remains the browser regression evidence; current production-build evidence comes from Vercel. The local server was restarted in development mode with process-only live settings and the owner's `.env` unchanged. Its first homepage compilation took 233 seconds on this host. No paid model or desktop request was made by that homepage check.
+
+
+## Responsive Tailwind extension
+
+The owner added fully responsive phone support after the core hosted acceptance and explicitly required Tailwind CSS. This is a separate UI milestone, not another real provider/desktop validation.
+
+- **10 Chromium browser checks passed against the current local development server:** seven responsive scenarios plus the three existing pointer/keyboard splitter checks. The new suite is `tests/browser/responsive.spec.ts`; it intercepts model/desktop endpoints and blocks unmocked API and non-loopback requests before opening the page. No paid model or E2B calls were needed.
+- Viewport checks cover **320×568, 390×844, 844×390, 768×1024, 1024×768, and 1440×900**. The five responsive-view cases exercise long text/Bash results, screenshot selection/download access, full-width compact panels, desktop controls, and absence of whole-page overflow. The screenshot fixture is existing demo artwork, not a new real capture.
+- Continuity checks retain the **same iframe DOM node, one viewer load, one desktop creation, its input value, and the chat draft** across view changes and breakpoints. A short 390×480 viewport retains the composer with Debug open. New-session navigation returns to Chat and the original session retains its draft without creating another desktop.
+- Native drawer behavior is checked for initial focus, inert background controls, keyboard traversal, Escape, and focus return. Touch emulation verifies Enter inserts a newline without submitting and the Send target is at least 44×44px.
+- **8 page component tests passed**, including the existing uncompiled-React Profiler assertion of **0 additional viewer commits** for streamed chat, tool/timer events, Debug, and selection. The first run hit the default 5-second timeout under host load; a rerun with a 20-second per-test allowance passed without changing assertions. JSDOM receives a minimal dialog API shim; real modal focus behavior is covered in Chromium.
+- TypeScript, ESLint, and the **Next.js 15.5.25 production build with React Compiler passed**. The build used an isolated copy of the working source with no local credential files and live services disabled, preserving the running development server. Google font downloads retried before the build completed. Screenshots of phone, landscape, tablet, long-output details, and short-viewport layouts were visually inspected.
+- Responsive styling is implemented with Tailwind utilities and the custom `compact`/`touch` variants, following [Tailwind custom variants](https://tailwindcss.com/docs/adding-custom-styles#adding-custom-variants). Viewport metadata follows the [Next.js 15 viewport API](https://nextjs.org/docs/15/app/api-reference/functions/generate-viewport) and its installed types. Browser zoom remains enabled.
+
+These are Chromium viewport/touch simulations, not physical iOS/Android tests. Real mobile keyboards, display cutouts, browser chrome, and the remote VNC client's device-specific input behavior have not been exhaustively exercised. The existing validated provider, desktop protocol, and execution limit are unchanged.

@@ -1,18 +1,25 @@
 "use client";
-import { useState } from "react";
-import { useAtomValue } from "jotai";
+import { useEffect, useRef, useState } from "react";
+import { useAtomValue, useSetAtom } from "jotai";
 import { AlertCircle, History, Loader2, Plus, Trash2, X } from "lucide-react";
 import { useWorkspace } from "@/lib/desktop-context";
 import { selectedSessionAtom } from "@/lib/events/store";
 import { cleanupWarningAtom, sessionsAtom } from "@/lib/sessions/workspace";
 import { storageStateAtom } from "@/lib/sessions/storage";
 import { cn } from "@/lib/utils";
+import { workspaceViewAtom } from "@/lib/workspace-view";
 
 export function SessionNavigation() {
   const workspace = useWorkspace();
   const sessions = useAtomValue(sessionsAtom);
   const selected = useAtomValue(selectedSessionAtom);
   const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const setView = useSetAtom(workspaceViewAtom);
+  useEffect(() => {
+    if (open) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [open]);
   const unseen = Object.values(sessions).filter(
     (session) => session.unseen,
   ).length;
@@ -24,7 +31,7 @@ export function SessionNavigation() {
         aria-expanded={open}
         aria-controls="session-navigation"
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs hover:bg-zinc-50"
+        className="flex min-h-11 shrink-0 items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs hover:bg-zinc-50"
       >
         <History className="size-4" />
         <span>Sessions</span>
@@ -35,20 +42,29 @@ export function SessionNavigation() {
           />
         )}
       </button>
-      {open && (
+      <dialog
+        ref={dialog}
+        aria-label="Session navigation"
+        onCancel={() => setOpen(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setOpen(false);
+        }}
+        className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent p-0 text-zinc-900 backdrop:bg-zinc-950/30"
+      >
         <nav
           id="session-navigation"
           aria-label="Sessions"
-          className="absolute bottom-0 left-0 top-16 z-30 flex w-64 max-w-[90vw] flex-col border-r bg-zinc-50 shadow-xl"
+          className="flex h-full w-80 max-w-[calc(100vw-2rem)] flex-col border-r bg-zinc-50 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] shadow-xl"
         >
           <div className="flex items-center justify-between gap-2 border-b p-3">
             <button
               type="button"
               onClick={() => {
                 workspace.create();
+                setView("chat");
                 setOpen(false);
               }}
-              className="flex flex-1 items-center gap-2 rounded-lg border bg-white px-3 py-2 text-xs font-medium hover:bg-zinc-100"
+              className="flex min-h-11 flex-1 items-center gap-2 rounded-lg border bg-white px-3 py-2 text-xs font-medium hover:bg-zinc-100"
             >
               <Plus className="size-4" />
               New session
@@ -57,7 +73,7 @@ export function SessionNavigation() {
               type="button"
               aria-label="Close sessions"
               onClick={() => setOpen(false)}
-              className="rounded p-2 hover:bg-zinc-200"
+              className="flex size-11 items-center justify-center rounded hover:bg-zinc-200"
             >
               <X className="size-4" />
             </button>
@@ -87,6 +103,7 @@ export function SessionNavigation() {
                       }
                       onClick={() => {
                         workspace.select(session.id);
+                        setView("chat");
                         setOpen(false);
                       }}
                       className="flex min-w-0 flex-1 items-center gap-2 p-3 text-left text-xs"
@@ -129,7 +146,7 @@ export function SessionNavigation() {
                         )
                           workspace.remove(session.id);
                       }}
-                      className="mr-1 rounded p-2 text-zinc-400 hover:bg-red-50 hover:text-red-700"
+                      className="mr-1 flex size-11 shrink-0 items-center justify-center rounded text-zinc-500 hover:bg-red-50 hover:text-red-700"
                     >
                       <Trash2 className="size-3.5" />
                     </button>
@@ -142,7 +159,7 @@ export function SessionNavigation() {
             runs.
           </p>
         </nav>
-      )}
+      </dialog>
     </>
   );
 }
