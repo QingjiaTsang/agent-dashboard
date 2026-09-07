@@ -4,7 +4,7 @@ Author: Qingjia Tsang
 
 An extension of Vercel's Computer Use demo using Next.js, the AI SDK, Anthropic-compatible model access, and E2B Desktop. The approved product and requirement traceability are in [docs/spec.md](docs/spec.md).
 
-**Local implementation: M0–M3; the real weather task passed.** The resizable dashboard includes typed tool events, screenshot/command inspection, session navigation, isolated tasks, and local history with recovery. The supported limit is **one running task per open application tab**, with multiple saved sessions. M0 is `8eb2bfd`, M1 is `d67cf8a`, M2 is `6b39fcc`, and M3 is `cfcd57d`. A complete PackyAPI/E2B run searched Dubai weather and produced an answer grounded in the captured page. Real viewer interaction, reconnect, Stop cleanup, natural expiry, session switching, and saved screenshots have also been exercised. Final delivery and remaining acceptance are open. See [live validation](docs/live-validation.md) for evidence, costs, and provider reliability limits.
+**Implemented and deployed:** [Open the application](https://agent-dashboard-henna.vercel.app/). The resizable dashboard includes typed tool events, screenshot/command inspection, session navigation, isolated tasks, and local history with recovery. The supported limit is **one running task per open application tab**, with multiple saved sessions. M0 is `8eb2bfd`, M1 is `d67cf8a`, M2 is `6b39fcc`, and M3 is `cfcd57d`. The hosted Agent completed the exact Dubai weather prompt through Firefox and produced an answer grounded in the captured page. Hosted screenshot/Bash execution, background completion, independent drafts, cleanup, and refresh restoration passed. See [live validation](docs/live-validation.md) for evidence, costs, and limits. Owner-managed collaborator invitations and the narrated video remain delivery tasks.
 
 ## Run locally without service credit
 
@@ -41,7 +41,7 @@ The `claude-officially` group passed native computer/image probes and a complete
 AI_SERVICES_ENABLED=true ANTHROPIC_MODEL=claude-sonnet-4-6 ANTHROPIC_BASE_URL=https://slb-v1.api.fan/v1 pnpm dev --hostname 127.0.0.1
 ```
 
-This command uses service keys from the owner's ignored `.env` without editing it. It enables real paid operations. Remaining actions, history capacity, and deployment limits still need validation; see [live validation](docs/live-validation.md).
+This command uses service keys from the owner's ignored `.env` without editing it. It enables real paid operations. See [live validation](docs/live-validation.md) for the tested flows and the distinction between live service results and offline coverage.
 
 Hosted testing reproduced PackyAPI's rejection of the native computer tool tag. The current adapter sends `computer` as a standard function tool, with an explicit desktop description and the same typed action schema, E2B execution, and image results. Bash retains its native definition. A bounded streamed image round trip passed while both tools remained available on the follow-up request. This intentionally replaces the native computer declaration; it does not claim that the forwarding service supports that declaration reliably. Hosted acceptance of this adapter is recorded separately in [live validation](docs/live-validation.md).
 
@@ -105,7 +105,7 @@ If storage is full or unavailable, **Changes are not saved** remains visible whi
 
 ## Verification
 
-Local checks and their actual outcomes are recorded in [docs/validation.md](docs/validation.md). The build retains an upstream `metadataBase` fallback warning; choose the final deployment URL during delivery. Automated tests use fake credentials with mocked model responses and a loopback E2B endpoint. Separate authorized real model/desktop results are recorded in [docs/live-validation.md](docs/live-validation.md), including weather completion, background results, Bash success/failure, same-desktop follow-ups, and recovery on a fresh desktop.
+Local checks and their actual outcomes are recorded in [docs/validation.md](docs/validation.md). The forwarding compatibility update passed 81 Vitest tests, TypeScript, ESLint, and the Vercel production build. Automated tests use fake credentials with mocked model responses and a loopback E2B endpoint. Separate authorized real model/desktop results are recorded in [docs/live-validation.md](docs/live-validation.md), including weather completion, background results, Bash success/failure, same-desktop follow-ups, and recovery on a fresh desktop.
 
 ```bash
 pnpm typecheck
@@ -128,7 +128,7 @@ Browser tests start the production build on port 3100 with live services forced 
 | Chromium tests           | Production page input/submission, safe disabled-service errors, simulated streamed tool failure, usable retry controls, and matching card/count/debug records                           |
 | Session/storage tests    | Background completion ownership, separate leases, unread/draft preservation, stop/delete/late updates, normalized image restoration, reload interruption, and quota/corruption recovery |
 
-Offline checks establish application behavior under controlled inputs. They do not satisfy the spec's real model/desktop gates or final acceptance. G1–G4 and delivery remain open in spec sections 9–11. Optional two-task execution and phone-specific layouts are not advertised.
+Offline checks establish application behavior under controlled inputs. The separate live evidence addresses the model/desktop gates in spec sections 9–11, including hosted browser interaction and persisted full-resolution captures. Less-used action mappings and adversarial cancellation/storage cases retain deterministic coverage rather than exhaustive live testing. Optional two-task execution and phone-specific layouts are not advertised.
 
 ## Source lineage and delivery
 
@@ -148,11 +148,11 @@ The default `main` branch contains the complete current submission. These draft 
 
 The PRs were opened after local development, when private repository delivery was authorized. Each compares the existing milestone snapshot with its predecessor; the commits and timestamps were not rewritten. They are review records for code already on `main`, not pending integrations into `main`, and draft status does not imply reviewer approval.
 
-Remaining delivery work includes owner-managed collaborator invitations, a working deployment with hosted integration checks, and the narrated demonstration. Local and live validation evidence above describes the checks already completed.
+Remaining delivery work is owner-managed collaborator invitations and the narrated demonstration. Local and hosted validation evidence above describes the completed engineering checks.
 
 ## Vercel deployment
 
-The production URL is [agent-dashboard-henna.vercel.app](https://agent-dashboard-henna.vercel.app/). The owner connected the private GitHub repository to the existing personal project `qingjiatsangs-projects/agent-dashboard`; pushes to `main` deploy production. Next.js settings and the five service variables are configured for Preview and Production; both API keys use Vercel sensitive variables. Existing deployment protection settings are retained. An anonymous request to the production homepage returned HTTP 200. The initial Git deployment is Ready, but the reported provider failure must pass hosted acceptance after the compatibility change.
+The production URL is [agent-dashboard-henna.vercel.app](https://agent-dashboard-henna.vercel.app/). The owner connected the private GitHub repository to the existing personal project `qingjiatsangs-projects/agent-dashboard`; pushes to `main` deploy production. Next.js settings and the five service variables are configured for Preview and Production; both API keys use Vercel sensitive variables. Existing deployment protection settings are retained. An anonymous request to the production homepage returned HTTP 200. The standard-tool adapter passed hosted screenshot/Bash execution and the full visible-browser weather flow.
 
 Applied project settings:
 
@@ -172,4 +172,4 @@ The [Vercel Node.js documentation](https://vercel.com/docs/functions/runtimes/no
 
 The `.vercelignore` excludes local `.env` files while retaining `.env.example`; server credentials come from project environment variables. The first build exposed a stricter local Node patch requirement and Vercel's default pnpm patch selection. The supported Node 24 range now includes the build image, and [Vercel Corepack configuration](https://vercel.com/docs/builds/configure-a-build#corepack) preserves the exact package manager.
 
-After the protected preview is built, verify lazy desktop creation, a complete real weather task, viewer/tool details, history recovery, and cleanup on the hosted URL. Confirm the reviewer's eventual access path and final production URL before final submission. A successful local build is not evidence that these hosted checks have passed.
+Hosted verification covered explicit desktop creation, the full weather task, viewer/tool details, background completion, independent drafts, refresh recovery, and cleanup. The weather run recorded nine tools and 25 total events after cleanup; five original 1024×768 screenshots remained available after reload. The tested project uses Fluid Compute in `iad1`; the successful task stayed within the application request and desktop lease limits. These results do not promise continuous provider availability or execution after the browser closes.
