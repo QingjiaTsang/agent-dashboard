@@ -8,7 +8,7 @@ import {
   selectedEventAtom,
   toolEventAtom,
 } from "@/lib/events/store";
-import { eventDuration } from "./event-debug";
+import { EventDuration } from "./event-duration";
 import { Streamdown } from "streamdown";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -34,6 +34,7 @@ function ToolCard({
     ),
   );
   const select = useSetAtom(selectedEventAtom);
+  const selectedId = useAtomValue(selectedEventAtom);
   const output =
     part.type === "tool-computer" &&
     part.state === "output-available" &&
@@ -77,13 +78,17 @@ function ToolCard({
     (part.state === "output-error" ? part.errorText : undefined);
   return (
     <div
-      className="rounded-lg border bg-zinc-50 p-3 text-sm"
+      className={cn(
+        "rounded-lg border bg-zinc-50 p-3 text-sm",
+        event?.id === selectedId && "border-orange-300 ring-1 ring-orange-100",
+      )}
       aria-label={`${label}: ${state}`}
     >
       <div className="flex items-center justify-between gap-3 font-medium">
         <button
           type="button"
           disabled={!event}
+          aria-pressed={event?.id === selectedId}
           onClick={() => event && select(event.id)}
           aria-label={`Inspect ${label} event`}
           className="rounded text-left underline-offset-4 enabled:underline focus-visible:ring-2"
@@ -96,7 +101,9 @@ function ToolCard({
         </span>
       </div>
       {event && (
-        <p className="mt-1 text-xs text-zinc-600">{eventDuration(event)}</p>
+        <p className="mt-1 text-xs text-zinc-600">
+          <EventDuration event={event} />
+        </p>
       )}
       {part.type === "tool-computer" && part.input?.coordinate && (
         <p>Coordinates: {part.input.coordinate.join(", ")}</p>
@@ -119,7 +126,7 @@ function ToolCard({
         <img
           src={`data:image/png;base64,${image?.data ?? output.data}`}
           alt="Desktop screenshot"
-          className="mt-2 w-full rounded"
+          className="mt-2 max-h-44 w-full rounded border object-contain"
         />
       )}
       {part.type === "tool-computer" &&

@@ -71,19 +71,6 @@ export function EventDebug() {
           </ol>
         </div>
       </details>
-      {selected && (
-        <details open className="mt-2">
-          <summary className="cursor-pointer font-medium">
-            Event details: {selected.type}
-          </summary>
-          <pre
-            aria-label="Selected event data"
-            className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-zinc-50 p-2"
-          >
-            {JSON.stringify(selected, null, 2)}
-          </pre>
-        </details>
-      )}
     </section>
   );
 }

@@ -1,9 +1,8 @@
 import { ArrowUp, Square } from "lucide-react";
-import { Input as ShadcnInput } from "./ui/input";
 
 interface InputProps {
   input: string;
-  handleInputChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  handleInputChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => void;
   busy: boolean;
   stopping: boolean;
   stop: () => void;
@@ -17,34 +16,50 @@ export function Input({
   stop,
 }: InputProps) {
   return (
-    <div className="relative w-full">
-      <ShadcnInput
+    <div className="rounded-xl border bg-white p-2 shadow-sm focus-within:ring-2 focus-within:ring-orange-200">
+      <textarea
         aria-label="Task"
-        className="bg-secondary py-6 w-full rounded-xl pr-12"
+        rows={2}
+        className="max-h-40 min-h-16 w-full resize-y bg-transparent px-2 py-1 text-sm outline-none"
         value={input}
-        placeholder="Tell me what to do..."
+        placeholder="Ask the agent to do something…"
         onChange={handleInputChange}
+        onKeyDown={(event) => {
+          if (
+            event.key === "Enter" &&
+            !event.shiftKey &&
+            !event.nativeEvent.isComposing
+          ) {
+            event.preventDefault();
+            if (!stopping) event.currentTarget.form?.requestSubmit();
+          }
+        }}
       />
-      {busy ? (
-        <button
-          type="button"
-          aria-label="Stop task"
-          onClick={stop}
-          disabled={stopping}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black p-2 text-white disabled:opacity-50"
-        >
-          <Square className="h-4 w-4" />
-        </button>
-      ) : (
-        <button
-          type="submit"
-          aria-label="Send task"
-          disabled={!input.trim()}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black p-2 text-white disabled:opacity-50"
-        >
-          <ArrowUp className="h-4 w-4" />
-        </button>
-      )}
+      <div className="flex items-center justify-between gap-2 px-1">
+        <span className="text-[10px] text-zinc-400">
+          Enter to send · Shift + Enter for a new line
+        </span>
+        {busy ? (
+          <button
+            type="button"
+            aria-label="Stop task"
+            onClick={stop}
+            disabled={stopping}
+            className="rounded-lg bg-zinc-900 p-2 text-white disabled:opacity-50"
+          >
+            <Square className="size-4" />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            aria-label="Send task"
+            disabled={!input.trim()}
+            className="rounded-lg bg-zinc-900 p-2 text-white disabled:opacity-30"
+          >
+            <ArrowUp className="size-4" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

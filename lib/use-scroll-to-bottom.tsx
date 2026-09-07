@@ -12,8 +12,18 @@ export function useScrollToBottom(): [
     const end = endRef.current;
 
     if (container && end) {
+      let following = true;
+      const onScroll = () => {
+        following =
+          container.scrollHeight -
+            container.scrollTop -
+            container.clientHeight <
+          80;
+      };
+      container.addEventListener("scroll", onScroll, { passive: true });
       const observer = new MutationObserver(() => {
-        end.scrollIntoView({ behavior: "instant", block: "end" });
+        if (following)
+          end.scrollIntoView({ behavior: "instant", block: "end" });
       });
 
       observer.observe(container, {
@@ -23,7 +33,10 @@ export function useScrollToBottom(): [
         characterData: true,
       });
 
-      return () => observer.disconnect();
+      return () => {
+        observer.disconnect();
+        container.removeEventListener("scroll", onScroll);
+      };
     }
   }, []);
 

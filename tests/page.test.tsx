@@ -1,11 +1,33 @@
 // @vitest-environment jsdom
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createUIMessageStreamResponse, type UIMessageChunk } from "ai";
-import { operationResult } from "./event-fixtures";
+import { eventFixture, operationResult } from "./event-fixtures";
 import Chat from "@/app/page";
+import { eventContextSchema } from "@/lib/events/schema";
+
+const viewerCommits = vi.hoisted(() => vi.fn());
+vi.mock("@/components/desktop-viewer", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/components/desktop-viewer")>();
+  const { Profiler } = await import("react");
+  return {
+    DesktopViewer: (props: { streamUrl: string }) => (
+      <Profiler id="desktop-viewer" onRender={viewerCommits}>
+        <actual.DesktopViewer {...props} />
+      </Profiler>
+    ),
+  };
+});
 
 const desktop = {
   id: "desktop-1",
@@ -267,4 +289,108 @@ describe("page preparation and recovery", () => {
       false,
     );
   });
+});
+
+it("isolates viewer commits from streamed text, tool events, debug and capture selection", async () => {
+  const user = userEvent.setup();
+  let writer!: ReadableStreamDefaultController<UIMessageChunk>;
+  const response = createUIMessageStreamResponse({
+    stream: new ReadableStream<UIMessageChunk>({
+      start(controller) {
+        writer = controller;
+      },
+    }),
+  });
+  const network = vi
+    .fn<typeof fetch>()
+    .mockImplementation((url) =>
+      Promise.resolve(
+        url === "/api/desktop"
+          ? operationResult({ kind: "desktop", data: desktop })
+          : response,
+      ),
+    );
+  vi.stubGlobal("fetch", network);
+  render(<Chat />);
+  await user.click(screen.getByRole("button", { name: "Start desktop" }));
+  const frame = await screen.findByTitle("Remote desktop");
+  fireEvent.load(frame);
+  const baseline = viewerCommits.mock.calls.length;
+  await user.type(screen.getByRole("textbox"), "Capture the desktop{Enter}");
+  await waitFor(() => expect(network).toHaveBeenCalledTimes(2));
+  const body: unknown = JSON.parse(String(network.mock.calls[1][1]?.body));
+  const scope = eventContextSchema.parse(
+    body && typeof body === "object" && "context" in body
+      ? body.context
+      : undefined,
+  );
+  const complete = eventFixture(scope, { payload: { imageId: "capture-1" } });
+  writer.enqueue({
+    type: "start",
+    messageId: "measured-answer",
+    messageMetadata: { sessionId: scope.sessionId, runId: scope.runId },
+  });
+  writer.enqueue({ type: "text-start", id: "reason" });
+  let streamedText = "";
+  for (const delta of ["Inspecting", " the", " desktop"]) {
+    writer.enqueue({ type: "text-delta", id: "reason", delta });
+    streamedText += delta;
+    await screen.findByText(streamedText, { exact: true });
+  }
+  writer.enqueue({ type: "text-end", id: "reason" });
+  writer.enqueue({
+    type: "tool-input-available",
+    toolName: "computer",
+    toolCallId: "call-1",
+    input: { action: "screenshot" },
+  });
+  writer.enqueue({
+    type: "data-event",
+    transient: true,
+    data: {
+      ...complete,
+      phase: "executing",
+      status: "pending",
+      endedAt: null,
+      duration: null,
+    },
+  });
+  expect(await screen.findByLabelText("screenshot: Running")).toBeDefined();
+  expect(screen.getByText(/elapsed \(estimated\)/)).toBeDefined();
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+  });
+  expect(viewerCommits.mock.calls.length - baseline).toBe(0);
+  writer.enqueue({
+    type: "data-image",
+    transient: true,
+    data: {
+      id: "capture-1",
+      sessionId: scope.sessionId,
+      runId: scope.runId,
+      operationId: scope.operationId,
+      mediaType: "image/png",
+      data: "test-image",
+    },
+  });
+  writer.enqueue({ type: "data-event", transient: true, data: complete });
+  writer.enqueue({
+    type: "tool-output-available",
+    toolCallId: "call-1",
+    output: { type: "image", imageId: "capture-1", data: "test-image" },
+  });
+  expect(await screen.findByLabelText("screenshot: Complete")).toBeDefined();
+  await user.click(screen.getByText("Debug · 1 events"));
+  await user.click(
+    screen.getByRole("button", { name: "Inspect screenshot event" }),
+  );
+  expect(screen.getByAltText("Selected historical screenshot")).toBeDefined();
+  expect(screen.getByTitle("Remote desktop")).toBe(frame);
+  expect(viewerCommits.mock.calls.length - baseline).toBe(0);
+  writer.enqueue({ type: "finish", finishReason: "stop" });
+  writer.close();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Send task" })).toBeDefined(),
+  );
+  expect(viewerCommits.mock.calls.length - baseline).toBe(0);
 });
