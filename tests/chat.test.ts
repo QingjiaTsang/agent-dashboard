@@ -113,6 +113,37 @@ describe("actual SDK streaming with simulated model and desktop", () => {
     );
     expect(mocks.screenshot).toHaveBeenCalledTimes(1);
   });
+  it("shares one connection across computer and Bash steps, but not across requests", async () => {
+    mocks.screenshot.mockResolvedValue(new Uint8Array([1, 2, 3]));
+    mocks.command.mockResolvedValue({ stdout: "ok", stderr: "", exitCode: 0 });
+    for (let run = 1; run <= 2; run++) {
+      model(
+        toolParts("computer", { action: "screenshot" }),
+        toolParts("bash", { command: "echo ok" }),
+        textParts,
+      );
+      const stream = await (await POST(request())).text();
+      expect(stream).toContain('"delta":"complete."');
+      expect(mocks.connect).toHaveBeenCalledTimes(run);
+      expect(mocks.command).toHaveBeenCalledTimes(run);
+    }
+  });
+  it("rejects a later action after the connected desktop lease expires", async () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    mocks.screenshot.mockImplementation(async () => {
+      clock.mockReturnValue(now + 300_001);
+      return new Uint8Array([1, 2, 3]);
+    });
+    model(
+      toolParts("computer", { action: "screenshot" }),
+      toolParts("bash", { command: "echo too late" }),
+    );
+    const stream = await (await POST(request())).text();
+    expect(stream).toContain('"type":"tool-output-error"');
+    expect(mocks.connect).toHaveBeenCalledTimes(1);
+    expect(mocks.command).not.toHaveBeenCalled();
+  });
   it("emits a failed screenshot and stops the loop without replaying it", async () => {
     mocks.screenshot.mockRejectedValue(new Error("private service detail"));
     const provider = model(toolParts("computer", { action: "screenshot" }));

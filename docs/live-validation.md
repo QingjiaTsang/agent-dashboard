@@ -1,0 +1,89 @@
+# Live validation notes
+
+Date: 2026-09-07. The owner authorized bounded tests using the existing PackyAPI and E2B credits and requested visible testing at `http://localhost:3000/` in the Codex browser. This is a local development environment; deployment remains untested.
+
+**Latest outcome:** AT01 passed in a complete visible weather run using `https://slb-v1.api.fan/v1`, Sonnet 4.6, and the existing native computer tool. The owner also authorized changing models if needed; no model change was necessary for this successful run. The earlier protocol rejection recovered on the original endpoint too, so an endpoint change is not proven to have fixed its internal cause. The chronological records below preserve both failures and successes. Remaining acceptance is listed in the final section.
+
+## Environment and budget
+
+- The owner's `.env` contained the two service keys and `ANTHROPIC_BASE_URL=https://cf.api.fan/v1`, but no model selection and no enabled live-services flag. The test process explicitly sets `ANTHROPIC_MODEL=claude-sonnet-4-6` and `AI_SERVICES_ENABLED=true`; the file is preserved unchanged.
+- The public PackyAPI billing configuration and actual consumption logs agree on the `claude-officially` group with multiplier 7. The initial two model requests consumed **0.071736 platform credits**: 0.044562 and 0.027174. This is platform credit consumption, not a statement of cash exchange value.
+- The first weather attempt added eight billed model requests totaling **0.816538 credits**. Those ten entries total **0.888274 credits**, leaving approximately **0.111726** from the initial 1-credit balance. Testing paused at that point. The owner subsequently reported topping up to **50.11 credits** and explicitly authorized continued testing. E2B's exact billed usage was not checked.
+- No key, connection capability, or raw authenticated request is included in this document. Temporary probe files are outside the repository and use runtime credentials.
+
+## Model protocol probe
+
+The installed AI SDK 7.0.93 and Anthropic provider 4.0.49 sent two streamed requests to `/v1/messages`, without automatic retries. The first had a 192-token output limit and the second a 128-token limit.
+
+1. `computer_20251124`, zoom disabled, produced exactly one structured `screenshot` tool call. The stream contained four tool-input argument deltas. Usage: 1,957 input tokens and 33 output tokens.
+2. A PNG containing a randomly chosen visual marker was returned as the result of that same tool call. The marker was not included in the prompt. The model correctly read `ORBIT 550` and identified the light blue background. Usage: 1,144 input tokens and 30 output tokens.
+
+This verifies the tested model/group/endpoint combination's streamed tool arguments and image round trip. It does not by itself verify every tool action or a complete agent task.
+
+## E2B and viewer checks
+
+- The initial application attempt created a desktop in 21.6 seconds, but the browser's 45-second preparation limit expired during stream setup. The request also included development-route compilation. The UI exposed the raw `BodyStreamBuffer was aborted` message. A subsequent direct SDK cleanup check confirmed that this first desktop was already absent.
+- A regression test reproduces the premature cutoff with a delayed stream result. Preparation now permits 90 seconds and translates genuine timeout failures into an actionable explanation. Both new tests pass; all 77 Vitest tests, TypeScript, and ESLint pass after the fix.
+- A second application attempt succeeded: creation took 23.1 seconds and stream setup 21.0 seconds. Real XFCE desktop pixels appeared in the embedded noVNC viewer after initialization.
+- A manual click opened the remote Applications menu. Explicit reconnection kept the same desktop and preserved the open menu; it recorded connection and running-state checks without another creation or stream-start operation. End desktop completed in 5.7 seconds and removed the viewer.
+- Manual VNC input works, but its click is not recorded by the current application-issued-operation event adapter. This observed gap remains an explicit G3 coverage decision; it is not marked complete.
+
+## Visible weather attempt, Stop, and saved history
+
+- A new session prepared a different desktop (24.0-second creation, 23.0-second stream setup). The real agent took four screenshots, clicked twice, and typed the weather URL into Firefox. The screenshots were returned to the model and appeared in both the conversation and inspector. Seven completed tool attempts had corresponding VM child events.
+- The task requested no more than five tool calls in natural language, but the model exceeded that limit. This prompt was not an enforced execution budget. The operator stopped the single attempt after seven completed actions, while the next action was being streamed; no second weather attempt was submitted. Future budgeted probes must enforce their step/request cap in code.
+- **AT01 did not pass.** The last screenshot shows `https://wttr.in/Dubai` in the address bar with its suggestion still open. The agent had not yet pressed Enter, and no weather result or final grounded answer was obtained. This does not establish that the website or provider blocked access.
+- Each completed tool took 18.3–24.9 seconds. Per-action connection and running-state checks alone took roughly 12–14 seconds combined. This measured overhead consumes much of the five-minute desktop lease and should be investigated before another paid weather run; its network/service cause is not established.
+- Stop returned the agent to idle, preserved completed actions, marked the incomplete next action interrupted, and terminated the desktop in 5.7 seconds. All three desktops created during this test session were confirmed absent or terminated. This verifies this cancellation path, not all remote-operation cancellation races or automatic lease expiry.
+- After a full page reload, the four 1024×768 screenshots and all 33 events remained available. Every restored screenshot loaded at full natural resolution; selecting the last capture showed its full-size historical image. No iframe or fresh desktop appeared. This is a small real history sample, not the representative capacity limit required by G4.
+- Reload exposed misleading fallback text attributing a previously stopped partial tool to the reload itself. The fallback now says the tool was interrupted before history restoration, without guessing the cause. Existing saved error strings remain preserved.
+
+## Interim verification scope before provider recovery
+
+The initial native computer/image exchanges passed, but the later provider rejection below blocks accepting that combination as reliable. G1–G4 remain open: resolve provider compatibility, complete the weather task, inspect remaining action types and lifecycle/counter coverage, resolve manual-input observability against the assignment, test representative saved-history capacity, and verify expiry/deployment limits. Optional parallel execution remains disabled. No final assignment acceptance is claimed.
+
+The preparation fix is covered by two regression tests and the real retry. A subsequent request-scoped connection change removes repeated connection/health requests from later tools in the same run. Regression tests first reproduced the redundant connection, then verified sharing across computer/Bash, isolation across requests, and rejection after lease expiry. All 79 Vitest tests, TypeScript, and ESLint pass. The prior M3 production build and ten Chromium scenarios are recorded separately in [validation.md](validation.md); they were not rerun for these live-validation changes. These fixes form the next reviewed local runtime milestone, authorized by the owner after reviewing the successful weather run. No push or deployment was performed.
+
+## Continued test after top-up: provider compatibility blocker
+
+The owner reported a balance of 50.11 credits and authorized continued tests. A new visible session submitted the exact assignment prompt, `What's the weather in Dubai?`, under the application's existing hard limits of 30 model steps and 280 seconds.
+
+- Desktop creation and stream setup succeeded in 20.9 and 21.4 seconds. The first real screenshot completed in 22.6 seconds and reached the UI.
+- The following model request failed with HTTP 400, `packy_invalid_request_error`. The service rejected the `computer_20251124` tool type and listed `computer_toolset_20260801` among its accepted types. This is not a weather-site access failure or a demonstrated balance shortage.
+- The application preserved the screenshot and seven events, returned to idle, and automatically terminated the affected desktop in 5.4 seconds. All four desktops created during the visible tests were confirmed absent or terminated. The conversation shows the current generic provider failure message.
+- The successful first request was billed at **0.056070 credits**. The failed follow-up and four diagnostic failures had no corresponding consumption entries at final refresh. Together with the initial tests, the observed billed total was **0.944344 credits**; the console rounded this to **0.94**. The post-top-up tests added **0.056070** to the observed total.
+- Three further minimal requests, with no E2B actions and a 64-token output cap, all reproduced HTTP 400. Each outgoing request contained `anthropic-beta: computer-use-2025-11-24` and the expected native tool type. A fourth controlled request added `?beta=true`, matching the official SDK's beta endpoint convention, and failed the same way. There were no automatic retries. This rules out the missing-header and missing-query-marker hypotheses for these probes; the provider's internal cause remains unknown.
+- The [official Computer Use compatibility table](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool#compatibility), read on 2026-09-07, still specifies `computer_20251124` plus its beta header for Sonnet 4.6. Its new `computer_toolset_20260801` protocol requires other supported model generations and changes tool names/input handling. The [official TypeScript beta client](https://github.com/anthropics/anthropic-sdk-typescript/blob/main/src/resources/beta/messages/messages.ts) uses `/v1/messages?beta=true`. Neither source establishes that PackyAPI correctly forwards the old protocol.
+
+**Next decision:** establish a provider route that honors the documented Sonnet 4.6 native beta protocol, or explicitly choose and validate a supported model/tool migration. Do not silently replace the native tool with a custom tool, change the model, or label the successful initial requests as proof of continued compatibility. The connection reuse change passed local regression checks, but its real latency improvement remains unmeasured because the next model request failed before a second action.
+
+The browser remains on the real test history with no active desktop. No further full weather retries were made after the reproducible protocol rejection.
+
+## Endpoint comparison and successful weather acceptance
+
+After the owner asked to continue, the logged-in PackyAPI Dashboard listed `https://www.packyapi.ai`, `https://cf.api.fan`, and `https://slb-v1.api.fan` as its endpoints. Each candidate used the same existing token and native model/tool configuration; no token group or account setting was changed.
+
+1. One 64-token, single-call screenshot probe succeeded on the SLB endpoint, and one succeeded on the main-site endpoint.
+2. An identical control on the original CF endpoint also succeeded. The evidence therefore indicates time-varying service behavior, not a confirmed endpoint-specific fix.
+3. The SLB endpoint passed the bounded two-request protocol/image probe. It requested one screenshot, then correctly read a fresh `ORBIT 549` marker and light blue background from the returned PNG. The two requests used 1,957/33 and 1,144/29 input/output tokens, respectively.
+4. The local server was restarted with process-only `ANTHROPIC_BASE_URL=https://slb-v1.api.fan/v1`, `ANTHROPIC_MODEL=claude-sonnet-4-6`, and `AI_SERVICES_ENABLED=true`. The owner's `.env` stayed unchanged.
+
+The visible application submitted the exact assignment prompt, `What's the weather in Dubai?`, in a new session. Desktop creation took 21.1 seconds and stream setup 20.4 seconds. The agent opened Firefox, searched Google, captured the weather result, and completed its answer. The final text matched the displayed result: 101°F (approximately 38°C), sunny, 0% precipitation, 41% humidity, and 14 mph wind, with the page's Monday 11:00 AM observation label. These are observations from that test, not a current weather forecast published by this document. **AT01 passed for this run.**
+
+### Event, viewer, and session evidence
+
+- Nine completed tool attempts (five screenshots, three clicks, one type) produced 25 total events: nine tool events and sixteen VM events. Every event's structured JSON was inspected through the UI: 25 unique IDs, one owning session, chronological timestamps, completed states, nonnegative durations, valid start/end ordering, and correct parent tool/operation/run relationships.
+- Connection reuse recorded only one connect and one health check for the nine tool attempts. The first click took 10.7 seconds versus approximately 24 seconds in the earlier run; later clicks took 6.5 and 6.3 seconds. Later screenshots took approximately 10.7, 10.5, 1.5, and 10.8 seconds. Variable network/service latency remains, so these observations are not a universal speed guarantee.
+- Selecting a historical screenshot while the model continued showed the older desktop capture in the inspector while the live viewer displayed Firefox. Opening details did not replace the visible live desktop with the capture. Existing Profiler tests separately establish rendering isolation.
+- While A ran, B's old history was readable, B's draft remained editable, and B's Send button was disabled with the explanatory capacity message. Returning to A showed additional completed actions from the time spent viewing B. No A results appeared in B. After reload, B retained its draft and old history without A's weather answer.
+- Completion produced the blue unread-result indicator while the latest answer was not in view; viewing the latest answer cleared it. This run did not test completion while a different session remained selected, so that exact AT07 condition still has only the existing local test evidence.
+- The desktop reached its five-minute lease while the completed history was being inspected. The UI removed the viewer, showed `Desktop expired`, and explained that the next task would use a fresh desktop. A read-only E2B `Sandbox.getInfo` check returned `SandboxNotFoundError`, confirming actual expiry. All five desktops created across these live-validation sessions are now absent or were confirmed terminated.
+- After a full reload, the final answer, all 25 events, and five original 1024×768 screenshots remained available and loaded successfully. Selecting the last capture displayed the weather page at full resolution. No live iframe, model call, or new desktop was created by restoring or selecting history.
+
+### Actual costs and remaining scope
+
+The console recorded **1.364092 additional platform credits** across fifteen model requests in this continuation: **0.204182** for the five diagnostic requests and **1.159910** for the ten-request successful weather loop. Including earlier attempts, the observed total is **2.308436 credits**, with a displayed remaining balance of **48.69**. E2B's exact billed cost was not inspected. No additional paid tasks were submitted after this successful run.
+
+The owner can continue reviewing the successful result in the visible browser. No new application code or dependency change was needed in this continuation; the earlier uncommitted fixes retain their 79-test/type/lint evidence. No commit, push, or deployment was made.
+
+Remaining items include live Bash/other action coverage, a follow-up task that reuses a still-valid desktop lease, the exact background-completion/unread scenario, manual VNC event scope, representative history capacity, and deployed request/resource behavior. Small real histories and local quota/corruption tests do not establish an unlimited storage guarantee. The observed provider interruption remains a reliability limitation even though the complete task now passes.

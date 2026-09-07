@@ -150,7 +150,7 @@ export function restoreMessages(
         const errorText =
           part.state === "output-error"
             ? (part.errorText ?? "The tool failed.")
-            : "This tool was interrupted by a page reload. Its remote outcome is unknown.";
+            : "This tool was interrupted before this history was restored. Its remote outcome is unknown.";
         if (part.type === "tool-computer") {
           if (part.state !== "output-available") {
             const input = computerInput.safeParse(part.input);
