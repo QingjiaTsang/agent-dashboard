@@ -8,7 +8,7 @@ An extension of Vercel's Computer Use demo using Next.js, the AI SDK, Anthropic-
 
 ## Run locally without service credit
 
-Prerequisites: Node **24.20.0** and pnpm **9.15.1**. With nvm installed:
+Prerequisites: Node **24.19.0 or later in the 24.x line** and pnpm **9.15.1**. The local `.nvmrc` pins 24.20.0. With nvm installed:
 
 ```bash
 nvm install
@@ -148,24 +148,26 @@ The PRs were opened after local development, when private repository delivery wa
 
 Remaining delivery work includes owner-managed collaborator invitations, a working deployment with hosted integration checks, and the narrated demonstration. Local and live validation evidence above describes the checks already completed.
 
-## Deployment preparation
+## Vercel deployment
 
-The existing Vercel project `qingjiatsangs-projects/agent-dashboard` was inspected on 2026-09-07. It has no deployments, Git link, or environment variables. Node 24.x, Fluid Compute, and Vercel Authentication protection are already enabled; its framework is still `Other`. These are preparation findings, not a completed deployment.
+The owner authorized deployment to the existing personal project `qingjiatsangs-projects/agent-dashboard` on 2026-09-07. Next.js settings and the five service variables are configured for Preview and Production; both API keys use Vercel sensitive variables. Deployment uses the authenticated CLI and retains Vercel Authentication protection. A Git integration is not configured. Hosted acceptance is in progress.
 
-For the first authorized preview, configure the project as follows:
+Applied project settings:
 
-| Setting | Prepared value |
+| Setting | Value |
 | --- | --- |
 | Framework | Next.js |
 | Root directory | Repository root |
-| Node.js | 24.x, consistent with the repository engine range |
-| Install command | `pnpm install --frozen-lockfile` |
+| Node.js | 24.x; the first build image supplied 24.19.0, which is within the supported repository range |
+| Install command | `pnpm install --frozen-lockfile`; `ENABLE_EXPERIMENTAL_COREPACK=1` honors `packageManager: pnpm@9.15.1` |
 | Build command | `pnpm build` |
 | Output directory | Next.js framework default |
 | Access | Retain the existing Vercel Authentication protection |
 | Live service variables | `AI_SERVICES_ENABLED=true`, `ANTHROPIC_MODEL=claude-sonnet-4-6`, `ANTHROPIC_BASE_URL=https://slb-v1.api.fan/v1` |
-| Secret variables | Supply `ANTHROPIC_API_KEY` and `E2B_API_KEY` only through Vercel's server environment configuration |
+| Secret variables | `ANTHROPIC_API_KEY` and `E2B_API_KEY` are configured as sensitive variables for Preview and Production |
 
 The [Vercel Node.js documentation](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions) lists 24.x as supported. The chat route declares a 300-second maximum, with a 280-second application timeout; check the deployed function's effective limit against the [duration documentation](https://vercel.com/docs/functions/configuring-functions/duration). Keep Fluid Compute enabled. No Vercel Sandbox snapshot or Vercel Sandbox API key is used.
 
-After the protected preview is authorized and deployed, verify lazy desktop creation, a complete real weather task, viewer/tool details, history recovery, and cleanup on the hosted URL. Confirm the reviewer's eventual access path and final production URL before final submission. A successful local build is not evidence that these hosted checks have passed.
+The `.vercelignore` excludes local `.env` files while retaining `.env.example`; server credentials come from project environment variables. The first build exposed a stricter local Node patch requirement and Vercel's default pnpm patch selection. The supported Node 24 range now includes the build image, and [Vercel Corepack configuration](https://vercel.com/docs/builds/configure-a-build#corepack) preserves the exact package manager.
+
+After the protected preview is built, verify lazy desktop creation, a complete real weather task, viewer/tool details, history recovery, and cleanup on the hosted URL. Confirm the reviewer's eventual access path and final production URL before final submission. A successful local build is not evidence that these hosted checks have passed.
