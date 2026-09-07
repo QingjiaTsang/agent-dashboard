@@ -307,7 +307,7 @@ The E2B working tree now uses Node 24.20.0 LTS (`.nvmrc`) and pnpm 9.15.1. The s
 
 The local foundation checks are type checking, lint, production build/start, configuration validation, actual SDK streaming with fake providers, tool success/failure handling, duplicate desktop preparation prevention, and stop/retry with late responses. Browser tests use a local server with live services disabled and separately intercept responses for simulated UI scenarios. Opening the app creates no desktop and sends no model request. A local test passing is not a live G1/G2 result.
 
-These preparations enabled M0–M3 implementation and controlled local verification without service credit. They cannot guarantee that the selected token supports Computer Use or that real desktop/cancellation behavior matches the SDK contract. Private `origin`, author's full name, deployment environment, collaborator invitations, and video remain delivery work. Vercel Sandbox funding and `SANDBOX_SNAPSHOT_ID` are not prerequisites for the selected E2B route.
+These preparations enabled M0–M3 implementation and controlled local verification without service credit. They cannot guarantee that the selected token supports Computer Use or that real desktop/cancellation behavior matches the SDK contract. The owner supplied the name Qingjia Tsang and authorized the independent private repository `QingjiaTsang/agent-dashboard`. Deployment configuration, owner-managed collaborator invitations, and video remain delivery work. Vercel Sandbox funding and `SANDBOX_SNAPSHOT_ID` are not prerequisites for the selected E2B route.
 
 ## 10. Acceptance plan
 
@@ -349,9 +349,9 @@ During authorized development, make small commits in real working order, each wi
 
 ### 11.2 Final submission
 
-- Create an independent **private** GitHub repository for the submission, retain upstream history and attribution, and configure it as `origin`; `upstream` remains the source reference. Repository creation and pushes occur only within the later authorized scope.
-- The English README begins with `Author: [Your Full Name]`, using the owner's supplied name. Include setup, environment variable names without values, baseline/resolved versions, architecture, product decisions, actual concurrency/refresh limits, verification evidence, and known limitations.
-- Grant the assignment's requested collaborators access: `lingjiekong`, `ghamry03`, `goldmermaid`, and `EnergentAI`. Record this requirement without sending invitations in this step.
+- Create an independent **private** GitHub repository for the submission, retain upstream history and attribution, and configure it as `origin`; `upstream` remains the source reference. The owner authorized this private repository setup and code delivery on 2026-09-07; `origin` is `QingjiaTsang/agent-dashboard`.
+- The English README begins with `Author: Qingjia Tsang`, using the owner's supplied full name. Include setup, environment variable names without values, baseline/resolved versions, architecture, product decisions, actual concurrency/refresh limits, verification evidence, and known limitations.
+- Grant the assignment's requested collaborators access: `lingjiekong`, `ghamry03`, `goldmermaid`, and `EnergentAI`. The owner will send these invitations personally; the agent must not send them.
 - Provide a deployed working app. Validate its real streaming/tool path and actual environment limits, rather than assuming a successful local build proves deployment readiness.
 - Record a five-minute video **with sound** showing the split/resizing/debug features, `What's the weather in Dubai?`, session listing/switching/creation, and key code and decisions.
 - Keep confidential original assignment documents and secrets out of public destinations. Retain the supplied originals in the parent workspace.

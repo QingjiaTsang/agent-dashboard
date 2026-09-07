@@ -1,10 +1,10 @@
-Author: [Your Full Name]
+Author: Qingjia Tsang
 
 # AI Agent Dashboard
 
 An extension of Vercel's Computer Use demo using Next.js, the AI SDK, Anthropic-compatible model access, and E2B Desktop. The approved product and requirement traceability are in [docs/spec.md](docs/spec.md).
 
-**Local implementation: M0–M3; the real weather task passed.** The resizable dashboard includes typed tool events, screenshot/command inspection, session navigation, isolated tasks, and local history with recovery. The supported limit is **one running task per open application tab**, with multiple saved sessions. M0 is `8eb2bfd`, M1 is `d67cf8a`, M2 is `6b39fcc`, and M3 is `cfcd57d`. A complete PackyAPI/E2B run searched Dubai weather and produced an answer grounded in the captured page. Real viewer interaction, reconnect, Stop cleanup, natural expiry, session switching, and saved screenshots have also been exercised. Final delivery and remaining acceptance are open. See [live validation](docs/live-validation.md) for evidence, costs, and provider reliability limits. Replace the author placeholder with the owner's supplied full name before submission.
+**Local implementation: M0–M3; the real weather task passed.** The resizable dashboard includes typed tool events, screenshot/command inspection, session navigation, isolated tasks, and local history with recovery. The supported limit is **one running task per open application tab**, with multiple saved sessions. M0 is `8eb2bfd`, M1 is `d67cf8a`, M2 is `6b39fcc`, and M3 is `cfcd57d`. A complete PackyAPI/E2B run searched Dubai weather and produced an answer grounded in the captured page. Real viewer interaction, reconnect, Stop cleanup, natural expiry, session switching, and saved screenshots have also been exercised. Final delivery and remaining acceptance are open. See [live validation](docs/live-validation.md) for evidence, costs, and provider reliability limits.
 
 ## Run locally without service credit
 
@@ -130,8 +130,8 @@ Offline checks establish application behavior under controlled inputs. They do n
 
 ## Source lineage and delivery
 
-The source starts from upstream E2B commit `a4eb920261b52986ab6acd2ac6bdc937a5b7d7bd`. Local `main` retains the later Vercel Sandbox migration for reference; development uses `feat/agent-dashboard`. The initial spec-only commit is `9b62cd7`. M0 was reviewed, corrected, and committed as `8eb2bfd` before M1 implementation. M1 was reviewed and committed as `d67cf8a`, followed by M2 `6b39fcc` and the separate M3 session/recovery milestone.
+The source starts from upstream E2B commit `a4eb920261b52986ab6acd2ac6bdc937a5b7d7bd`. The later upstream Vercel Sandbox migration remains available through `upstream/main`; this submission retains the E2B-based implementation. The initial spec-only commit is `9b62cd7`. M0 was reviewed, corrected, and committed as `8eb2bfd` before M1 implementation. M1 was reviewed and committed as `d67cf8a`, followed by M2 `6b39fcc` and the separate M3 session/recovery milestone.
 
-The upstream demo was built by the [Vercel team and community contributors](https://github.com/vercel-labs/ai-sdk-computer-use). Their history and attribution are retained. The future submission uses an independent private repository as `origin`, with the original repository retained as `upstream`.
+The upstream demo was built by the [Vercel team and community contributors](https://github.com/vercel-labs/ai-sdk-computer-use). Their history and attribution are retained. The submission uses the independent [private repository](https://github.com/QingjiaTsang/agent-dashboard) as `origin`, with the original repository retained as `upstream`. Existing incremental commits retain their original identities and timestamps.
 
-Remaining delivery work includes the actual author line, real integration and remote viewer checks, authorized milestone PRs, private repository access, a working deployment, and the narrated demonstration. No remote repository, push, deployment, or collaborator invitation is performed by these setup commands.
+Remaining delivery work includes publishing the milestone review records, owner-managed collaborator invitations, a working deployment with hosted integration checks, and the narrated demonstration. Local and live validation evidence above describes the checks already completed.
