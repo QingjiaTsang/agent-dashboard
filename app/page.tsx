@@ -2,6 +2,19 @@
 import { useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
+import { Provider, useStore } from "jotai";
+import { EventDebug } from "@/components/event-debug";
+import {
+  agentEventSchema,
+  imageResourceSchema,
+  messageMetadataSchema,
+} from "@/lib/events/schema";
+import {
+  beginRunAtom,
+  beginOperationAtom,
+  finishRunAtom,
+  ingestEventAtom,
+} from "@/lib/events/store";
 import { PreviewMessage } from "@/components/message";
 import { Input } from "@/components/input";
 import { Button } from "@/components/ui/button";
@@ -32,20 +45,49 @@ const transport = new DefaultChatTransport<AgentUIMessage>({
 });
 
 export default function Chat() {
+  return (
+    <Provider>
+      <ChatContent />
+    </Provider>
+  );
+}
+
+function ChatContent() {
+  const store = useStore();
+  const [sessionId] = useState(() => crypto.randomUUID());
+  const activeRun = useRef<string | null>(null);
   const [input, setInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [stopped, setStopped] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
   const manualStop = useRef(false);
   const submittingRef = useRef(false);
   const attempt = useRef(0);
-  const desktop = useDesktop();
+  const desktop = useDesktop(sessionId);
   const [containerRef, endRef] = useScrollToBottom();
   const { messages, sendMessage, status, stop, error, clearError } =
     useChat<AgentUIMessage>({
       transport,
+      messageMetadataSchema,
+      dataPartSchemas: { event: agentEventSchema, image: imageResourceSchema },
+      onData: (part) => {
+        if (part.type === "data-event")
+          store.set(ingestEventAtom, { kind: "event", data: part.data });
+        if (part.type === "data-image")
+          store.set(ingestEventAtom, { kind: "image", data: part.data });
+      },
+      onError: () => {
+        if (!manualStop.current && activeRun.current)
+          store.set(finishRunAtom, {
+            runId: activeRun.current,
+            outcome: "failed",
+          });
+      },
       onFinish: ({ message, isAbort, isError, isDisconnect }) => {
         if (manualStop.current) return;
+        const runId = message.metadata?.runId ?? activeRun.current;
+        if (!runId || runId !== activeRun.current) return;
         const failedTool = message.parts.some(
           (part) =>
             (part.type === "tool-computer" || part.type === "tool-bash") &&
@@ -54,6 +96,13 @@ export default function Chat() {
         const hasOperations = message.parts.some(
           (part) => part.type === "tool-computer" || part.type === "tool-bash",
         );
+        store.set(finishRunAtom, {
+          runId,
+          outcome:
+            failedTool || isAbort || isError || isDisconnect
+              ? "failed"
+              : "completed",
+        });
         if (
           failedTool ||
           isAbort ||
@@ -68,6 +117,7 @@ export default function Chat() {
       },
     });
   const busy =
+    stopping ||
     submitting ||
     status === "submitted" ||
     status === "streaming" ||
@@ -77,6 +127,7 @@ export default function Chat() {
   const submit = async (text: string) => {
     if (
       !text.trim() ||
+      stopping ||
       submittingRef.current ||
       status === "submitted" ||
       status === "streaming" ||
@@ -89,14 +140,23 @@ export default function Chat() {
     setRecoveryMessage(null);
     clearError();
     const run = ++attempt.current;
+    const runId = crypto.randomUUID();
+    activeRun.current = runId;
+    store.set(beginRunAtom, { sessionId, runId });
     try {
-      const connection = await desktop.prepare("task");
+      const connection = await desktop.prepare("task", runId);
       if (run !== attempt.current) return;
       setInput((draft) => (draft === text ? "" : draft));
-      await sendMessage({ text }, { body: { token: connection.token } });
+      const context = store.set(beginOperationAtom, { sessionId, runId });
+      await sendMessage(
+        { text },
+        { body: { token: connection.token, context } },
+      );
     } catch {
+      store.set(finishRunAtom, { runId, outcome: "failed" });
       // Desktop failures are displayed by useDesktop; the draft remains available.
     } finally {
+      store.set(finishRunAtom, { runId, outcome: "completed" });
       if (run === attempt.current) {
         submittingRef.current = false;
         setSubmitting(false);
@@ -105,16 +165,24 @@ export default function Chat() {
   };
 
   const stopTask = async () => {
+    setStopping(true);
     attempt.current++;
     submittingRef.current = false;
     setSubmitting(false);
     setStopped(true);
     manualStop.current = true;
+    if (activeRun.current)
+      store.set(finishRunAtom, {
+        runId: activeRun.current,
+        outcome: "cancelled",
+      });
+    activeRun.current = null;
     try {
       await stop();
       await desktop.end();
     } finally {
       manualStop.current = false;
+      setStopping(false);
     }
   };
 
@@ -240,6 +308,7 @@ export default function Chat() {
               }}
             />
           )}
+          <EventDebug />
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -251,7 +320,7 @@ export default function Chat() {
               input={input}
               handleInputChange={(event) => setInput(event.target.value)}
               busy={busy}
-              stopping={desktop.phase === "stopping"}
+              stopping={stopping || desktop.phase === "stopping"}
               stop={() => void stopTask()}
             />
           </form>

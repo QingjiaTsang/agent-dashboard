@@ -1,4 +1,5 @@
 import "server-only";
+import { recordVm, type OperationTrace } from "@/lib/events/recorder";
 import { Sandbox } from "@e2b/desktop";
 import {
   DesktopTokenError,
@@ -8,16 +9,27 @@ import { getE2BKey, requireLiveServices } from "@/lib/server/config";
 
 export const resolution = { x: 1024, y: 768 };
 
-export async function getDesktop(lease: DesktopLease) {
+export async function getDesktop(lease: DesktopLease, trace?: OperationTrace) {
   requireLiveServices();
   const timeoutMs = lease.expiresAt - Date.now();
   if (timeoutMs <= 0)
     throw new DesktopTokenError("This desktop expired. Start a new desktop.");
-  const desktop = await Sandbox.connect(lease.id, {
-    apiKey: getE2BKey(),
-    timeoutMs,
-  });
-  if (!(await desktop.isRunning())) {
+  const desktop = await recordVm(
+    trace,
+    { type: "desktop", payload: { action: "connect" } },
+    () =>
+      Sandbox.connect(lease.id, {
+        apiKey: getE2BKey(),
+        timeoutMs,
+      }),
+  );
+  if (
+    !(await recordVm(
+      trace,
+      { type: "desktop", payload: { action: "check_running" } },
+      () => desktop.isRunning(),
+    ))
+  ) {
     throw new Error(
       "The desktop has ended. Start a new desktop before retrying.",
     );
@@ -25,23 +37,43 @@ export async function getDesktop(lease: DesktopLease) {
   return desktop;
 }
 
-export async function createDesktop() {
+export async function createDesktop(trace?: OperationTrace) {
   requireLiveServices();
-  const desktop = await Sandbox.create({
-    apiKey: getE2BKey(),
-    resolution: [resolution.x, resolution.y],
-    timeoutMs: 300_000,
-  });
+  const desktop = await recordVm(
+    trace,
+    { type: "desktop", payload: { action: "create" } },
+    async () => {
+      const created = await Sandbox.create({
+        apiKey: getE2BKey(),
+        resolution: [resolution.x, resolution.y],
+        timeoutMs: 300_000,
+      });
+      trace?.recorder.setSandbox(created.sandboxId);
+      return created;
+    },
+  );
   try {
-    await desktop.stream.start();
+    await recordVm(
+      trace,
+      { type: "desktop", payload: { action: "start_stream" } },
+      () => desktop.stream.start(),
+    );
     return desktop;
   } catch {
-    await desktop.kill().catch(() => undefined);
+    await recordVm(
+      trace,
+      { type: "desktop", payload: { action: "terminate" } },
+      () => desktop.kill(),
+    ).catch(() => undefined);
     throw new Error("The desktop stream could not start. Please retry.");
   }
 }
 
-export async function killDesktop(id: string) {
+export async function killDesktop(id: string, trace?: OperationTrace) {
   requireLiveServices();
-  await Sandbox.kill(id, { apiKey: getE2BKey() });
+  await recordVm(
+    trace,
+    { type: "desktop", payload: { action: "terminate" } },
+    () => Sandbox.kill(id, { apiKey: getE2BKey() }),
+  );
 }

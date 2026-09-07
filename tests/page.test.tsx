@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createUIMessageStreamResponse, type UIMessageChunk } from "ai";
+import { operationResult } from "./event-fixtures";
 import Chat from "@/app/page";
 
 const desktop = {
@@ -80,7 +81,9 @@ describe("page preparation and recovery", () => {
       "disabled",
       false,
     );
-    network.mockResolvedValueOnce(Response.json(desktop));
+    network.mockResolvedValueOnce(
+      operationResult({ kind: "desktop", data: desktop }),
+    );
     await user.click(screen.getByRole("button", { name: "Start desktop" }));
     expect(await screen.findByTitle("Remote desktop")).toHaveProperty(
       "src",
@@ -111,7 +114,7 @@ describe("page preparation and recovery", () => {
     expect(
       network.mock.calls.filter(([url]) => url === "/api/desktop"),
     ).toHaveLength(1);
-    resolveDesktop(Response.json(desktop));
+    resolveDesktop(operationResult({ kind: "desktop", data: desktop }));
     await waitFor(() =>
       expect(
         network.mock.calls.filter(([url]) => url === "/api/chat"),
@@ -136,7 +139,11 @@ describe("page preparation and recovery", () => {
       .fn<typeof fetch>()
       .mockImplementation((url) =>
         Promise.resolve(
-          url === "/api/desktop" ? Response.json(desktop) : response,
+          url === "/api/desktop"
+            ? operationResult({ kind: "desktop", data: desktop })
+            : url === "/api/kill-desktop"
+              ? operationResult({ kind: "ended", data: { stopped: true } })
+              : response,
         ),
       );
     vi.stubGlobal("fetch", network);
@@ -183,11 +190,14 @@ describe("page preparation and recovery", () => {
     network.mockImplementation((url) =>
       Promise.resolve(
         url === "/api/desktop"
-          ? Response.json({
-              ...desktop,
-              id: "replacement",
-              token: "replacement-token",
-              streamUrl: "https://replacement.e2b.app",
+          ? operationResult({
+              kind: "desktop",
+              data: {
+                ...desktop,
+                id: "replacement",
+                token: "replacement-token",
+                streamUrl: "https://replacement.e2b.app",
+              },
             })
           : Response.json({ error: "Test request failure" }, { status: 502 }),
       ),
@@ -222,7 +232,9 @@ describe("page preparation and recovery", () => {
             resolveOld = resolve;
           }),
       )
-      .mockResolvedValueOnce(Response.json(replacement))
+      .mockResolvedValueOnce(
+        operationResult({ kind: "desktop", data: replacement }),
+      )
       .mockResolvedValueOnce(
         Response.json({ error: "Test model error" }, { status: 502 }),
       );
@@ -235,7 +247,7 @@ describe("page preparation and recovery", () => {
     await user.click(screen.getByRole("button", { name: "Send task" }));
     await screen.findByRole("alert");
     await act(async () => {
-      resolveOld(Response.json(desktop));
+      resolveOld(operationResult({ kind: "desktop", data: desktop }));
     });
     expect(screen.getByTitle("Remote desktop")).toHaveProperty(
       "src",

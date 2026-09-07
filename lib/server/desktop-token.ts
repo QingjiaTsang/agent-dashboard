@@ -3,27 +3,34 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { getE2BKey } from "./config";
 
 export class DesktopTokenError extends Error {}
-export type DesktopLease = { id: string; expiresAt: number };
+export type DesktopLease = { id: string; sessionId: string; expiresAt: number };
 function signature(payload: string) {
   return createHmac("sha256", getE2BKey())
     .update(`agent-desktop:${payload}`)
     .digest("base64url");
 }
-export function createDesktopToken(id: string) {
-  const payload = `${id}.${Date.now() + 300_000}`;
+export function createDesktopToken(id: string, sessionId: string) {
+  const payload = `${id}.${sessionId}.${Date.now() + 300_000}`;
   return `${payload}.${signature(payload)}`;
 }
 export function readDesktopToken(
   token: string,
   purpose: "operate" | "cleanup" = "operate",
 ): DesktopLease {
-  const [id, expiry, signed, extra] = token.split(".");
-  if (!id || !expiry || !signed || extra || !Number.isFinite(Number(expiry))) {
+  const [id, sessionId, expiry, signed, extra] = token.split(".");
+  if (
+    !id ||
+    !sessionId ||
+    !expiry ||
+    !signed ||
+    extra ||
+    !Number.isFinite(Number(expiry))
+  ) {
     throw new DesktopTokenError(
       "Invalid desktop connection. Start a new desktop.",
     );
   }
-  const expected = Buffer.from(signature(`${id}.${expiry}`));
+  const expected = Buffer.from(signature(`${id}.${sessionId}.${expiry}`));
   const received = Buffer.from(signed);
   if (
     received.length !== expected.length ||
@@ -38,5 +45,10 @@ export function readDesktopToken(
       "This desktop connection expired. Start a new desktop; its browser state will be new.",
     );
   }
-  return { id, expiresAt: Number(expiry) };
+  return { id, sessionId, expiresAt: Number(expiry) };
+}
+
+export function assertDesktopSession(lease: DesktopLease, sessionId: string) {
+  if (lease.sessionId !== sessionId)
+    throw new DesktopTokenError("The desktop belongs to another session.");
 }

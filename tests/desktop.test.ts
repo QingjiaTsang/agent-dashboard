@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as prepare } from "@/app/api/desktop/route";
 import { POST as stop } from "@/app/api/kill-desktop/route";
+import type { EventUpdate } from "@/lib/events/schema";
+import { context } from "./event-fixtures";
+import { readOperationResponse } from "@/lib/desktop";
 import { getDesktop } from "@/lib/e2b/utils";
 import {
   createDesktopToken,
@@ -18,10 +21,10 @@ beforeEach(() => {
   mock.connect.mockReset();
   mock.kill.mockReset();
 });
-const request = (body: unknown) =>
+const request = (body: Record<string, unknown>) =>
   new Request("http://localhost/api/desktop", {
     method: "POST",
-    body: JSON.stringify(body),
+    body: JSON.stringify({ context: { ...context, runId: null }, ...body }),
   });
 
 describe("desktop lifecycle", () => {
@@ -50,19 +53,28 @@ describe("desktop lifecycle", () => {
       kill,
     });
     const failed = await prepare(request({}));
-    expect(failed.status).toBe(502);
-    expect(await failed.text()).not.toContain("private service detail");
+    expect(failed.status).toBe(200);
+    const failedText = await failed.clone().text();
+    expect(failedText).not.toContain("private service detail");
+    await expect(
+      readOperationResponse(failed, () => undefined),
+    ).rejects.toThrow("operation failed");
     expect(kill).toHaveBeenCalledTimes(1);
     const retried = await prepare(request({}));
     expect(retried.status).toBe(200);
-    expect(await retried.json()).toMatchObject({
-      id: "desktop-1",
-      streamUrl: "https://desktop.e2b.app",
-    });
+    expect(await readOperationResponse(retried, () => undefined)).toMatchObject(
+      {
+        kind: "desktop",
+        data: {
+          id: "desktop-1",
+          streamUrl: "https://desktop.e2b.app",
+        },
+      },
+    );
   });
   it("rejects tampered desktop identities before reaching E2B", async () => {
     vi.stubEnv("AI_SERVICES_ENABLED", "true");
-    const token = createDesktopToken("desktop-1").replace(
+    const token = createDesktopToken("desktop-1", context.sessionId).replace(
       "desktop-1",
       "desktop-2",
     );
@@ -73,7 +85,13 @@ describe("desktop lifecycle", () => {
     vi.stubEnv("AI_SERVICES_ENABLED", "true");
     mock.kill.mockResolvedValue(false);
     expect(
-      (await stop(request({ token: createDesktopToken("desktop-1") }))).status,
+      (
+        await stop(
+          request({
+            token: createDesktopToken("desktop-1", context.sessionId),
+          }),
+        )
+      ).status,
     ).toBe(200);
     expect(mock.kill).toHaveBeenCalledWith("desktop-1", {
       apiKey: "test-desktop-key",
@@ -82,7 +100,7 @@ describe("desktop lifecycle", () => {
     expect(mock.connect).not.toHaveBeenCalled();
   });
   it("expires a desktop token without extending its lifetime on reconnect", () => {
-    const token = createDesktopToken("desktop-1");
+    const token = createDesktopToken("desktop-1", context.sessionId);
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + 300_001);
     expect(() => readDesktopToken(token)).toThrow("expired");
   });
@@ -90,7 +108,7 @@ describe("desktop lifecycle", () => {
     vi.stubEnv("AI_SERVICES_ENABLED", "true");
     const now = Date.now();
     vi.spyOn(Date, "now").mockReturnValue(now);
-    const token = createDesktopToken("desktop-1");
+    const token = createDesktopToken("desktop-1", context.sessionId);
     vi.spyOn(Date, "now").mockReturnValue(now + 240_000);
     mock.connect.mockResolvedValue({ isRunning: async () => true });
     await getDesktop(readDesktopToken(token));
@@ -103,4 +121,64 @@ describe("desktop lifecycle", () => {
     expect((await stop(request({ token }))).status).toBe(200);
     expect(mock.kill).toHaveBeenCalledTimes(1);
   });
+});
+
+it("streams desktop creation and termination as distinct VM operations", async () => {
+  vi.stubEnv("AI_SERVICES_ENABLED", "true");
+  mock.create.mockResolvedValue({
+    sandboxId: "desktop-1",
+    stream: {
+      start: async () => undefined,
+      getUrl: () => "https://desktop.e2b.app",
+    },
+  });
+  mock.kill.mockResolvedValue(true);
+  const updates: EventUpdate[] = [];
+  const result = await readOperationResponse(
+    await prepare(request({})),
+    (update) => updates.push(update),
+  );
+  if (result.kind !== "desktop") throw new Error("Expected a desktop");
+  await readOperationResponse(
+    await stop(
+      request({
+        token: result.data.token,
+        context: {
+          ...context,
+          runId: null,
+          operationId: "cleanup-1",
+          sequence: 1,
+        },
+      }),
+    ),
+    (update) => updates.push(update),
+  );
+  const completed = updates.flatMap((update) =>
+    update.kind === "event" && update.data.phase === "completed"
+      ? [update.data]
+      : [],
+  );
+  expect(
+    completed.map((event) => event.type === "desktop" && event.payload.action),
+  ).toEqual(["create", "start_stream", "terminate"]);
+  expect(
+    completed.every(
+      (event) =>
+        event.source === "vm" &&
+        event.runId === null &&
+        event.sandboxId === "desktop-1",
+    ),
+  ).toBe(true);
+});
+
+it("rejects a desktop token presented by another session", async () => {
+  vi.stubEnv("AI_SERVICES_ENABLED", "true");
+  expect(
+    (
+      await stop(
+        request({ token: createDesktopToken("desktop-1", "other-session") }),
+      )
+    ).status,
+  ).toBe(410);
+  expect(mock.kill).not.toHaveBeenCalled();
 });

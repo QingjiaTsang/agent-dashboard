@@ -4,7 +4,7 @@ Author: [Your Full Name]
 
 An extension of Vercel's Computer Use demo using Next.js, the AI SDK, Anthropic-compatible model access, and E2B Desktop. The approved product and requirement traceability are in [docs/spec.md](docs/spec.md).
 
-**Completed milestone: M0, local foundation.** Provider configuration, the updated SDK stream/tool path, desktop lifecycle controls, and offline tests are implemented. The event store, final dashboard layout, multi-session history, and delivery remain later milestones. Real PackyAPI, E2B, VNC, and weather-task acceptance have not been verified. Replace the author placeholder with the owner's supplied full name before submission.
+**Local implementation: M0 foundation and M1 event flow.** Provider configuration, streaming tool execution, desktop controls, typed event recording, a Jotai event store, and basic card/debug inspection are implemented. M0 is committed as `8eb2bfd`; M1 has been reviewed and verified locally; it is the next event-flow milestone after M0. The final dashboard layout, multi-session history, and delivery remain later milestones. Real PackyAPI, E2B, VNC, and weather-task acceptance have not been verified. Replace the author placeholder with the owner's supplied full name before submission.
 
 ## Run locally without service credit
 
@@ -31,7 +31,7 @@ On a fresh checkout, copy `.env.example` to an ignored `.env` if environment con
 | `ANTHROPIC_MODEL`     | Current candidate: `claude-sonnet-4-6`, paired with `computer_20251124` (zoom disabled) and `bash_20250124`. Other model/tool combinations require review. |
 | `E2B_API_KEY`         | Authorizes E2B desktop creation and operations.                                                                                                            |
 
-The server constructs `createAnthropic` with the configured key and base URL. Merely changing a key does not change the provider destination. Configuration is validated before a task prepares its desktop or starts the model request. Keys and the desktop capability token remain outside persisted history and client debug data.
+The server constructs `createAnthropic` with the configured key and base URL. Merely changing a key does not change the provider destination. Configuration is validated before a task prepares its desktop or starts the model request. Keys and desktop capability tokens are excluded from event/debug records; desktop connection state is currently kept only in memory.
 
 `SANDBOX_SNAPSHOT_ID` belongs to the later upstream Vercel Sandbox migration. This E2B implementation does not consume it and does not require Vercel Sandbox credits. Existing local values may remain untouched.
 
@@ -41,10 +41,10 @@ The provider URL, actual token group, streaming Computer Use protocol, image rou
 
 - **Frontend:** React 19 and the AI SDK `useChat` consume typed UI message parts. Text streams progressively; tool results show success or failure. Errors recover to editable input. Unknown tool outcomes end the affected desktop before the next run. Time and step limits produce explicit errors; a retry is an explicit user action.
 - **Backend:** Next.js route handlers validate configuration and messages, then run the AI SDK's server-side model/tool loop. The model can request a computer action; E2B executes it and returns an image or text for the next model step.
-- **Desktop lifecycle:** `Start desktop` and task submission share one pending preparation. Stop aborts the local request and asks the server to terminate that desktop. Late preparation results cannot replace a newer attempt. The server verifies a signed, expiring desktop token instead of trusting an arbitrary sandbox ID.
+- **Desktop lifecycle:** `Start desktop` and task submission share one pending preparation. Stop aborts the local request and asks the server to terminate that desktop. Late preparation results cannot replace a newer attempt. The server verifies a signed, expiring desktop token bound to the owning session instead of trusting an arbitrary sandbox ID.
 - **Limits:** Up to 30 model steps, a 280-second request timeout, a five-minute desktop lease (reconnections use the remaining lease; signed cleanup stays available after expiry), and a 60-second Bash command limit. Tool failure stops the loop; ambiguous operations are not automatically replayed. Cleanup is best effort, and a stopped request does not undo remote actions. Real cancellation and hosting limits remain unverified.
-- **React Compiler:** Explicitly enabled through Next.js 15's experimental compiler configuration using the stable compiler package. The message renderer no longer adds manual memoization. The required VNC rendering boundary and measurement are still M2 work.
-- **State:** M0 keeps the SDK's live chat state and one desktop in memory. Jotai event/session stores and localStorage history are planned next. TanStack Query is not needed for the current imperative start/stop requests.
+- **React Compiler:** Explicitly enabled through Next.js 15's experimental compiler configuration using the stable compiler package. The message renderer has no manual `React.memo` wrapper. Jotai atom identities are kept stable with `useMemo`. The required VNC rendering boundary and measurement are still M2 work.
+- **State:** The SDK owns live messages; Jotai owns normalized events, screenshot resources, selection, task ownership, and derived counters/status. The current UI has one in-memory session and one running task. Multi-session controls and localStorage history are M3 work. TanStack Query is not needed for the current imperative start/stop requests.
 
 The dependency migration replaces the historical AI SDK 4/client continuation APIs as a coherent set; screenshots become image tool results for the current provider. Next.js stays on its patched 15 line. This avoids retaining the retired Claude 3.7 default while mixing incompatible SDK generations.
 
@@ -55,13 +55,29 @@ The dependency migration replaces the historical AI SDK 4/client continuation AP
 | AI SDK / React integration / Anthropic provider | 7.0.93 / 4.0.96 / 4.0.49 |
 | E2B Desktop                                     | 2.3.3                    |
 | Zod                                             | 4.5.4                    |
+| Jotai                                           | 2.20.3                   |
 | React Compiler                                  | 1.0.0                    |
 
 The lockfile is the installation contract. Relevant sources: [AI SDK 7 migration](https://ai-sdk.dev/docs/migration-guides/migration-guide-7-0), [Anthropic provider](https://ai-sdk.dev/providers/ai-sdk-providers/anthropic), [Next.js support policy](https://nextjs.org/support-policy), and [E2B Desktop](https://github.com/e2b-dev/desktop). Installed types/source govern the exact adapter signatures.
 
+## Event flow (M1)
+
+Each request carries an owning `sessionId`, nullable `runId`, and unique `operationId`. The browser registers that context before sending it. The server assigns each event a stable ID and a two-part sequence `[requestOrdinal, eventOrdinal]`, emits initiation/execution before awaiting the operation, then updates the same event on completion or failure. `performance.now()` measures duration around the executing server operation; client delivery delay does not become execution time. Arguments rejected before execution have an unknown duration.
+
+For example, one screenshot tool attempt has a parent tool event and VM children for connecting, checking the desktop, and taking the capture. Debug counts the tool attempt once and labels VM counts separately. One image resource is referenced from the tool event and capture event. The SDK message still carries image bytes for model feedback; normalizing persisted messages and reconstructing their image content at the model boundary is M3 work.
+
+- Chat uses AI SDK transient `data-event`/`data-image` chunks alongside its normal message stream. Assistant metadata identifies the owning run, so repeated tool call IDs across runs cannot select older records.
+- Desktop preparation and termination use newline-delimited JSON streams with event frames followed by a final result or an explicit error. An HTTP 200 alone does not mean the operation succeeded. Capability tokens appear only in the final connection response.
+- The store validates incoming unions and ownership, upserts by event ID, rejects backward/duplicate transitions, and derives counts and `idle`/`thinking`/`executing`. Closing a request or run rejects late updates; unresolved actions become errors with unknown duration, while confirmed results remain intact. Cleanup uses its own standalone operation after a run closes.
+- Tool cards, the collapsible Debug list, and selected JSON details read the same event records. Bash failure retains available stdout, stderr, and exit code. Failed SDK arguments are recorded as failed tool attempts without inventing VM actions.
+
+The adapter records application-issued E2B operations; it does not infer manual mouse/keyboard activity from the iframe. Real action coverage, manual VNC observability, cancellation, and provider behavior remain G1–G3 checks. Dashboard layout, complete visual details, and measured viewer isolation remain M2. The event store does not yet persist or expose multiple session controls.
+
+Relevant installed-version references: [AI SDK streaming data](https://ai-sdk.dev/docs/ai-sdk-ui/streaming-data), [Jotai store](https://jotai.org/docs/core/store), and [Jotai atom identity](https://jotai.org/docs/core/atom).
+
 ## Verification
 
-Verified locally on 2026-09-07: type checking, lint, production build/start, 35 Vitest tests, and 2 Chromium tests passed. The build retains an upstream `metadataBase` fallback warning; choose the final deployment URL during delivery. Tests use fake credentials with mocked model responses and a loopback E2B endpoint; no real desktop or model integration has been validated.
+Verified locally on 2026-09-07: type checking, lint, production build/start, 57 Vitest tests, and 3 Chromium tests passed. The build retains an upstream `metadataBase` fallback warning; choose the final deployment URL during delivery. Tests use fake credentials with mocked model responses and a loopback E2B endpoint; no real desktop or model integration has been validated.
 
 ```bash
 pnpm typecheck
@@ -74,20 +90,21 @@ pnpm test:browser
 
 Browser tests start the production build on port 3100 with live services forced off; build before running them. The first build may download the upstream Google font assets. Tests use fake credentials, substitute model/desktop transports, and block unexpected external browser requests. They do not check account balances or consume model/E2B credits.
 
-| Check                    | Evidence covered                                                                                                                                                |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Configuration tests      | Missing/invalid settings, opt-in guard, actual provider URL/header/model serialization with a fake HTTP response                                                |
-| Server integration tests | Actual SDK text stream, successful screenshot image passed into the next step, failed screenshot stops the loop, Bash success/failure, redacted provider errors |
-| Desktop tests            | Failed startup cleanup and retry, token validation/expiry, missing model configuration before task VM creation, termination without creating another desktop    |
-| Component tests          | No cloud work on StrictMode mount, progressive UI, failed tool recovery, shared preparation, Stop and late-response isolation                                   |
-| Chromium tests           | Production page input/submission, safe disabled-service errors, simulated streamed tool failure, and usable retry controls                                      |
+| Check                    | Evidence covered                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Configuration tests      | Missing/invalid settings, opt-in guard, actual provider URL/header/model serialization with a fake HTTP response                                                          |
+| Server integration tests | Actual SDK text stream, successful screenshot image passed into the next step, failed screenshot stops the loop, Bash success/failure, redacted provider errors           |
+| Desktop tests            | Failed startup cleanup and retry, token validation/expiry, missing model configuration before task VM creation, termination without creating another desktop              |
+| Component tests          | No cloud work on StrictMode mount, progressive UI, failed tool recovery, shared preparation, Stop and late-response isolation                                             |
+| Event tests              | Forward transitions, duplicate/late delivery, stop settlement, task ownership, parent/child counts, shared images, execution-side duration, and malformed desktop streams |
+| Chromium tests           | Production page input/submission, safe disabled-service errors, simulated streamed tool failure, usable retry controls, and matching card/count/debug records             |
 
 Offline checks establish application behavior under controlled inputs. They do not satisfy the spec's real model/desktop gates or final acceptance. Current missing features and live checks are listed in spec sections 9–11; the current page is the foundation, not the final dashboard.
 
 ## Source lineage and delivery
 
-The source starts from upstream E2B commit `a4eb920261b52986ab6acd2ac6bdc937a5b7d7bd`. Local `main` retains the later Vercel Sandbox migration for reference; development uses `feat/agent-dashboard`. The initial spec-only commit is `4bc3bf9`. M0 is reviewed and committed as one coherent local foundation milestone before M1 begins.
+The source starts from upstream E2B commit `a4eb920261b52986ab6acd2ac6bdc937a5b7d7bd`. Local `main` retains the later Vercel Sandbox migration for reference; development uses `feat/agent-dashboard`. The initial spec-only commit is `9b62cd7`. M0 was reviewed, corrected, and committed as `8eb2bfd` before M1 implementation. M1 follows as a separate reviewed event-flow milestone.
 
 The upstream demo was built by the [Vercel team and community contributors](https://github.com/vercel-labs/ai-sdk-computer-use). Their history and attribution are retained. The future submission uses an independent private repository as `origin`, with the original repository retained as `upstream`.
 
-Remaining delivery work includes the actual author line, event/dashboard/session milestones, real integration and rendering measurements, authorized incremental commits and milestone PRs, private repository access, a working deployment, and the narrated demonstration. No remote repository, push, deployment, or collaborator invitation is performed by these setup commands.
+Remaining delivery work includes the actual author line, dashboard/session milestones, real integration and rendering measurements, authorized incremental commits and milestone PRs, private repository access, a working deployment, and the narrated demonstration. No remote repository, push, deployment, or collaborator invitation is performed by these setup commands.
