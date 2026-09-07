@@ -28,7 +28,7 @@ Verified locally on 2026-09-07: **75 Vitest tests in eight files and 10 Chromium
 
 Browser artifacts are generated under ignored `test-results/`. Substitute desktops and captures are labeled or supplied by test fixtures; the normal app does not fake model results. Browser tests exclude Next.js's route-announcement alert when checking the app's storage warning.
 
-## Acceptance coverage and deferred checks
+## Acceptance coverage at the M3 handoff
 
 | Specification | Local evidence                                                                                                         | Remaining real acceptance                                                             |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -47,3 +47,17 @@ After live validation is authorized:
 4. **G4:** Save the real flow plus additional screenshot history, refresh, inspect full captures, and record size/capacity. Fix or explicitly resolve any measured limit; do not silently discard screenshots.
 
 G1–G4 remain open; optional G5 is deferred and the supported execution limit is one task per open application tab. Author identity, private origin, PRs, deployment, invitations, and the narrated video remain separate delivery work. Passing these offline checks completes the local implementation goal, not the final assignment submission.
+
+
+## M4 production and history-capacity regression
+
+On 2026-09-07, after runtime milestone `605832a` and the known-failure cleanup wording correction, the production build, TypeScript, ESLint, and **11 Chromium scenarios** passed. The inherited metadataBase warning remains tied to the eventual deployment URL. Application source still contains no authored `any` types or TypeScript error suppressions; two targeted Next.js image-rule exceptions render runtime base64 captures directly.
+
+The new capacity test restores **40 image resources across four sessions**, with ten screenshot cards in the selected session, all 40 image/event/message references retained, and more than **2.5 MiB** of serialized history. Each resource uses the existing 53,901-byte, 2400×1256 demo PNG as a payload fixture. Full-resolution display, session switching, draft persistence, and reload all pass. Repeating a fixture establishes behavior at that payload size; it is not 40 distinct live model captures and does not establish a universal screenshot-count limit.
+
+The same isolated Chromium context fills its native localStorage until genuine `QuotaExceededError` responses occur, without replacing `Storage.setItem`. Editing the draft then shows `Changes are not saved` while retaining the exact preceding snapshot. Removing only the test padding and selecting `Retry saving` persists the draft; reload recovers it and the images. No model/desktop API request or iframe is created. Existing browser cases separately retain corrupt-history and failed-deletion recovery coverage.
+
+The initial new-test invocation exposed an ES-module fixture path in the CommonJS Playwright runner; replacing that test-only path with the project-relative fixture path resolved loading. All 11 browser cases then passed in 22.2 seconds. No application module configuration was changed.
+
+
+Final Vitest verification passed **79 tests in nine files** with `pnpm exec vitest run --maxWorkers=1 --testTimeout=30000` (29.0 seconds). Earlier default-timeout runs during high host CPU load exceeded the five-second harness limit in changing test cases: the step-limit/Profiler cases, then a desktop-retry case. They did not produce assertion mismatches. The final invocation changed only test-runner concurrency/time allowance; product limits, repository defaults, and assertions were unchanged. The complete suite, including the viewer Profiler's zero-extra-commit assertion, passed. TypeScript and ESLint also passed after the final code/test changes.

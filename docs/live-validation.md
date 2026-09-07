@@ -2,7 +2,7 @@
 
 Date: 2026-09-07. The owner authorized bounded tests using the existing PackyAPI and E2B credits and requested visible testing at `http://localhost:3000/` in the Codex browser. This is a local development environment; deployment remains untested.
 
-**Latest outcome:** AT01 passed in a complete visible weather run using `https://slb-v1.api.fan/v1`, Sonnet 4.6, and the existing native computer tool. The owner also authorized changing models if needed; no model change was necessary for this successful run. The earlier protocol rejection recovered on the original endpoint too, so an endpoint change is not proven to have fixed its internal cause. The chronological records below preserve both failures and successes. Remaining acceptance is listed in the final section.
+**Latest outcome:** AT01 passed in a complete visible weather run using `https://slb-v1.api.fan/v1`, Sonnet 4.6, and the existing native computer tool. The owner also authorized changing models if needed; no model change was necessary for this successful run. The earlier protocol rejection recovered on the original endpoint too, so an endpoint change is not proven to have fixed its internal cause. The chronological records below preserve both failures and successes. Subsequent session/Bash/recovery checks and the capacity fixture also passed; the final sections distinguish those results from remaining delivery work.
 
 ## Environment and budget
 
@@ -87,3 +87,30 @@ The console recorded **1.364092 additional platform credits** across fifteen mod
 The owner can continue reviewing the successful result in the visible browser. No new application code or dependency change was needed in this continuation; the earlier uncommitted fixes retain their 79-test/type/lint evidence. No commit, push, or deployment was made.
 
 Remaining items include live Bash/other action coverage, a follow-up task that reuses a still-valid desktop lease, the exact background-completion/unread scenario, manual VNC event scope, representative history capacity, and deployed request/resource behavior. Small real histories and local quota/corruption tests do not establish an unlimited storage guarantee. The observed provider interruption remains a reliability limitation even though the complete task now passes.
+
+
+## Incremental milestone and session/Bash acceptance
+
+The owner authorized a local commit before continuing and ongoing incremental commits after each independently verifiable stage. Commit `605832a` records the desktop preparation/connection fixes and the preceding live evidence; its pre-commit checks passed all 79 Vitest tests, TypeScript, and ESLint. No history was rewritten and no push or deployment occurred.
+
+The next visible run used the same process-only provider configuration and created session `154429b2-0142-4c5b-a620-a2c369f2cd52`:
+
+- A Bash command wrote `ORBIT-731` into an explicitly requested temporary file and read it back with exit code 0. A completed while B remained selected throughout preparation and execution. B's weather history and edited draft stayed intact; Send was disabled while A ran, then enabled. A's spinner became a visible blue `New result` indicator without navigation. Selecting A presented its answer and cleared the indicator. This verifies the exact AT07 scenario with real services.
+- A follow-up read the same file, without recreating it, and returned the original marker. Both tool records contained the same actual desktop ID, distinct run/request identities, and only one creation/stream-start pair. The two Bash tool durations were 15.7 and 16.4 seconds. A new request connected independently to the existing VM. This verifies valid-lease reuse for AT06.
+- A deliberately failing harmless command produced `EXPECTED_STDOUT`, `EXPECTED_STDERR`, and exit code 7. Both tool and VM command events became failed with measured durations; the inspector retained the complete output and exit code. The loop ended without automatic replay, preserved prior success, released capacity, and terminated the affected desktop in 5.4 seconds. A read-only E2B lookup confirmed its absence.
+- This known failure exposed imprecise cleanup wording claiming an uncertain outcome. The notice now describes a tool failure or interruption; explicit error/output evidence stays visible. The existing conservative cleanup behavior is preserved.
+- Using `Edit and retry`, a new task inspected a fresh desktop and verified that the old temporary file was absent, returning `FRESH-DESKTOP-OK`. The screenshot and Bash shared one request connection even though their executions overlapped. The actual desktop ID differed from the original. Explicit End desktop completed in 5.5 seconds, and a read-only E2B lookup confirmed this desktop was also absent.
+- Reload restored the final recovery answer, the failed command output, all 24 events, and the new 1024×768 screenshot without creating an iframe or cloud task. The five tool attempts comprise four Bash commands and one screenshot; only the intentional command failure is an error. All seven desktops created across the live-validation sessions are now absent or were confirmed terminated.
+
+The console listed seven new billed model requests totaling **0.483920 platform credits** (0.055712, 0.058820, 0.059366, 0.063966, 0.066212, 0.076608, and 0.103236). The cumulative observed total is **2.792356 credits**, and the refreshed balance displays **48.21**. E2B's exact cost was not inspected. No model/group/key changes or further paid tasks were needed.
+
+The manual-input scope is resolved explicitly in spec §6.2: the appendix frames the event pipeline as recording all Agent activity, so model tools and application-issued E2B operations are recorded; human input in the retained noVNC iframe is outside that adapter. The existing interactive viewer is preserved. This documented interpretation does not claim that manual clicks are captured or that every operating-system action is audited.
+
+
+### Capacity and remaining delivery boundaries
+
+The separate production-browser capacity check passed with 40 image resources across four sessions and over 2.5 MiB of serialized history. Its 53,901-byte demo PNG fixture is distinct from the real service captures; the actual browser storage quota and recovery were exercised without a mocked storage exception. See [local validation](validation.md) for the exact coverage. This complements the saved live histories without claiming unlimited storage or identical quotas across browsers.
+
+Real weather, Bash output/failure, valid-lease follow-up, exact background completion, fresh-desktop recovery, and the recorded lifecycle paths now have live evidence. Less-used mouse/key/scroll mappings and adversarial deletion/late-event cases retain deterministic coverage rather than exhaustive live proof. The temporary provider rejection remains a known reliability limitation. Deployment streaming/resource limits, author identity, private origin, milestone PRs, collaborator access, and the narrated video remain separate delivery work. Optional two-task and phone modes are not advertised.
+
+The final local regression passed 79 Vitest tests (using the explicitly documented host-load allowance), 11 production Chromium scenarios, TypeScript, ESLint, and the production build. The localhost:3000 browser now serves that production build with the same process-only live settings; loading/restoring history itself sends no model or desktop request. The owner's `.env` hash remained unchanged.

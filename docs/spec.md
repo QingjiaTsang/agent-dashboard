@@ -1,6 +1,6 @@
 # AI Agent Dashboard Specification
 
-Version: 0.7 · Status: owner-approved product specification; M0–M3 implemented locally; real weather acceptance passed, remaining live checks open
+Version: 0.8 · Status: owner-approved product specification; M0–M3 implemented locally; real weather acceptance passed, remaining live checks open
 
 This document defines the approved product and its acceptance criteria. The owner authorized a continuous local implementation goal covering M1 review, M2 dashboard, M3 sessions/recovery, offline verification, and reviewed local incremental commits. M0–M3 are implemented; local evidence is recorded in [validation.md](validation.md). The owner subsequently authorized bounded PackyAPI/E2B tests, visible browser testing, and changing models if needed. A complete real weather run passed with the existing Sonnet 4.6 model; results, costs, and remaining limits are recorded in [live-validation.md](live-validation.md). All acceptance requirements remain mandatory for delivery. The owner authorized reviewed incremental local commits after each independently verifiable stage, including these live-validation fixes. Pushes and deployment remain separate.
 
@@ -195,7 +195,7 @@ Record every tool invocation and every application-issued VM operation, includin
 
 The primary action counters count distinct top-level tool attempts by action, including failed attempts. Updating a pending event to complete does not increment its counter. Debug additionally exposes VM operation counts and parent/child relationships. For example, a click tool followed internally by a screenshot is one click tool attempt, with a click operation and screenshot operation beneath it; the counters are labeled so the automatic screenshot is not presented as an extra model-requested screenshot.
 
-Manual input through the existing VNC viewer is a separate observability question. Inspect what the selected viewer/SDK exposes at G3. Preserve its existing interaction capability, record available manual actions with their true source, and explicitly resolve any gap against the assignment's “every VM action” wording before declaring coverage complete. Do not manufacture events by interpreting screen changes. Show coordinates, text, keys, or selectors only when actually supplied by the execution path. [A2, A3, AN]
+G3 scope decision: “every VM action” is interpreted within the appendix's enclosing requirement to capture “all agent activity.” Record every model tool attempt and every application-issued E2B operation, including standalone lifecycle operations. The existing cross-origin noVNC iframe remains interactive, but exposes no manual-input callback to this application; manual human mouse/keyboard input is therefore outside the Agent event store. This is an explicit interpretation, not an assertion that human input is observed. Replacing the viewer or adding a remote input recorder would expand the integration beyond the chosen scope. The appendix permits reasonable documented decisions for ambiguity. Do not manufacture events from screen changes or claim an audit of all operating-system activity. Show coordinates, text, keys, or selectors only when actually supplied by the execution path. [A2, A3, AN]
 
 ### 6.3 Lifecycle and consistency
 
