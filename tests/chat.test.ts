@@ -20,7 +20,9 @@ const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
   outputTokens: { total: 1, text: 1, reasoning: 0 },
 };
-const finish = (unified: "stop" | "tool-calls"): LanguageModelV4StreamPart => ({
+const finish = (
+  unified: "stop" | "tool-calls" | "length",
+): LanguageModelV4StreamPart => ({
   type: "finish",
   finishReason: { unified, raw: undefined },
   usage,
@@ -87,6 +89,89 @@ beforeEach(() => {
 });
 
 describe("actual SDK streaming with simulated model and desktop", () => {
+  it("keeps every serialized model step within the forwarding service output limit", async () => {
+    const { getModel } = await vi.importActual<
+      typeof import("@/lib/server/model")
+    >("@/lib/server/model");
+    mocks.model.mockImplementation(getModel);
+    mocks.screenshot.mockResolvedValue(new Uint8Array([1, 2, 3]));
+    const outputLimits: number[] = [];
+    const network = vi.fn<typeof fetch>(async (_url, options) => {
+      const body = z
+        .object({ max_tokens: z.number() })
+        .parse(JSON.parse(String(options?.body)));
+      outputLimits.push(body.max_tokens);
+      if (body.max_tokens > 64_000)
+        return Response.json(
+          {
+            error: {
+              type: "invalid_request_error",
+              message: `max_tokens: ${body.max_tokens} > 64000, which is the maximum allowed number of output tokens for claude-sonnet-4-6`,
+            },
+          },
+          { status: 400 },
+        );
+      const screenshotStep = outputLimits.length === 1;
+      const parts = [
+        {
+          type: "message_start",
+          message: {
+            id: "response-1",
+            type: "message",
+            role: "assistant",
+            model: "claude-sonnet-4-6",
+            content: [],
+            usage: { input_tokens: 1, output_tokens: 0 },
+          },
+        },
+        {
+          type: "content_block_start",
+          index: 0,
+          content_block: screenshotStep
+            ? { type: "tool_use", id: "call-1", name: "computer", input: {} }
+            : { type: "text", text: "" },
+        },
+        {
+          type: "content_block_delta",
+          index: 0,
+          delta: screenshotStep
+            ? { type: "input_json_delta", partial_json: '{"action":"screenshot"}' }
+            : { type: "text_delta", text: "Accepted" },
+        },
+        { type: "content_block_stop", index: 0 },
+        {
+          type: "message_delta",
+          delta: {
+            stop_reason: screenshotStep ? "tool_use" : "end_turn",
+            stop_sequence: null,
+          },
+          usage: { output_tokens: 1 },
+        },
+        { type: "message_stop" },
+      ];
+      return new Response(
+        parts
+          .map((part) => `event: ${part.type}\ndata: ${JSON.stringify(part)}\n\n`)
+          .join(""),
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    });
+    vi.stubGlobal("fetch", network);
+    const stream = await (await POST(request())).text();
+    expect(stream).not.toContain("The model request failed");
+    expect(stream).toContain('"delta":"Accepted"');
+    expect(outputLimits).toEqual([4096, 4096]);
+    expect(mocks.screenshot).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports an output cutoff without treating the partial answer as completed", async () => {
+    model([...textParts.slice(0, -1), finish("length")]);
+    const stream = await (await POST(request())).text();
+    expect(stream).toContain("The model reached its response length limit");
+    expect(stream).toContain('"delta":"Task "');
+    expect(mocks.connect).not.toHaveBeenCalled();
+  });
+
   it("streams text using the UI protocol", async () => {
     model(textParts);
     const response = await POST(request());
