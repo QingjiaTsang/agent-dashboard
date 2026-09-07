@@ -1,44 +1,47 @@
-"use server";
-
+import "server-only";
 import { Sandbox } from "@e2b/desktop";
-import { resolution } from "./tool";
+import {
+  DesktopTokenError,
+  type DesktopLease,
+} from "@/lib/server/desktop-token";
+import { getE2BKey, requireLiveServices } from "@/lib/server/config";
 
-export const getDesktop = async (id?: string) => {
+export const resolution = { x: 1024, y: 768 };
+
+export async function getDesktop(lease: DesktopLease) {
+  requireLiveServices();
+  const timeoutMs = lease.expiresAt - Date.now();
+  if (timeoutMs <= 0)
+    throw new DesktopTokenError("This desktop expired. Start a new desktop.");
+  const desktop = await Sandbox.connect(lease.id, {
+    apiKey: getE2BKey(),
+    timeoutMs,
+  });
+  if (!(await desktop.isRunning())) {
+    throw new Error(
+      "The desktop has ended. Start a new desktop before retrying.",
+    );
+  }
+  return desktop;
+}
+
+export async function createDesktop() {
+  requireLiveServices();
+  const desktop = await Sandbox.create({
+    apiKey: getE2BKey(),
+    resolution: [resolution.x, resolution.y],
+    timeoutMs: 300_000,
+  });
   try {
-    if (id) {
-      const connected = await Sandbox.connect(id);
-      const isRunning = await connected.isRunning();
-      if (isRunning) {
-        // await connected.stream.start();
-        return connected;
-      }
-    }
-
-    const desktop = await Sandbox.create({
-      resolution: [resolution.x, resolution.y], // Custom resolution
-      timeoutMs: 300000, // Container timeout in milliseconds
-    });
     await desktop.stream.start();
     return desktop;
-  } catch (error) {
-    console.error("Error in getDesktop:", error);
-    throw error;
+  } catch {
+    await desktop.kill().catch(() => undefined);
+    throw new Error("The desktop stream could not start. Please retry.");
   }
-};
+}
 
-export const getDesktopURL = async (id?: string) => {
-  try {
-    const desktop = await getDesktop(id);
-    const streamUrl = desktop.stream.getUrl();
-
-    return { streamUrl, id: desktop.sandboxId };
-  } catch (error) {
-    console.error("Error in getDesktopURL:", error);
-    throw error;
-  }
-};
-
-export const killDesktop = async (id: string = "desktop") => {
-  const desktop = await getDesktop(id);
-  await desktop.kill();
-};
+export async function killDesktop(id: string) {
+  requireLiveServices();
+  await Sandbox.kill(id, { apiKey: getE2BKey() });
+}

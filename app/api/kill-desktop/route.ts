@@ -1,28 +1,35 @@
+import { z } from "zod";
 import { killDesktop } from "@/lib/e2b/utils";
+import { ConfigurationError, requireLiveServices } from "@/lib/server/config";
+import {
+  DesktopTokenError,
+  readDesktopToken,
+} from "@/lib/server/desktop-token";
 
-// Common handler for both GET and POST requests
-async function handleKillDesktop(request: Request) {
-  // Enable CORS to ensure this works across all browsers
-
-  const { searchParams } = new URL(request.url);
-  const sandboxId = searchParams.get("sandboxId");
-
-  console.log(`Kill desktop request received via ${request.method} for ID: ${sandboxId}`);
-
-  if (!sandboxId) {
-    return new Response("No sandboxId provided", { status: 400 });
-  }
-
-  try {
-    await killDesktop(sandboxId);
-    return new Response("Desktop killed successfully", { status: 200 });
-  } catch (error) {
-    console.error(`Failed to kill desktop with ID: ${sandboxId}`, error);
-    return new Response("Failed to kill desktop", { status: 500 });
-  }
-}
-
-// Handle POST requests
 export async function POST(request: Request) {
-  return handleKillDesktop(request);
+  try {
+    requireLiveServices();
+    const body = z
+      .object({ token: z.string() })
+      .safeParse(await request.json().catch(() => null));
+    if (!body.success)
+      return Response.json(
+        { error: "Invalid desktop request." },
+        { status: 400 },
+      );
+    await killDesktop(readDesktopToken(body.data.token, "cleanup").id);
+    return Response.json({ stopped: true });
+  } catch (error) {
+    if (error instanceof ConfigurationError)
+      return Response.json({ error: error.message }, { status: 503 });
+    if (error instanceof DesktopTokenError)
+      return Response.json({ error: error.message }, { status: 410 });
+    return Response.json(
+      {
+        error:
+          "Desktop cleanup could not be confirmed. It will still expire at its timeout.",
+      },
+      { status: 502 },
+    );
+  }
 }
