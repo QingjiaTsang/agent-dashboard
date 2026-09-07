@@ -134,4 +134,38 @@ The source starts from upstream E2B commit `a4eb920261b52986ab6acd2ac6bdc937a5b7
 
 The upstream demo was built by the [Vercel team and community contributors](https://github.com/vercel-labs/ai-sdk-computer-use). Their history and attribution are retained. The submission uses the independent [private repository](https://github.com/QingjiaTsang/agent-dashboard) as `origin`, with the original repository retained as `upstream`. Existing incremental commits retain their original identities and timestamps.
 
-Remaining delivery work includes publishing the milestone review records, owner-managed collaborator invitations, a working deployment with hosted integration checks, and the narrated demonstration. Local and live validation evidence above describes the checks already completed.
+The default `main` branch contains the complete current submission. These draft PRs isolate the original milestone commits for review:
+
+| Milestone | Review |
+| --- | --- |
+| M0: Runtime foundation | [PR #1](https://github.com/QingjiaTsang/agent-dashboard/pull/1) |
+| M1: Typed event flow | [PR #2](https://github.com/QingjiaTsang/agent-dashboard/pull/2) |
+| M2: Dashboard and viewer isolation | [PR #3](https://github.com/QingjiaTsang/agent-dashboard/pull/3) |
+| M3: Sessions and local history | [PR #4](https://github.com/QingjiaTsang/agent-dashboard/pull/4) |
+| M4: Live validation and delivery preparation | [PR #5](https://github.com/QingjiaTsang/agent-dashboard/pull/5) |
+
+The PRs were opened after local development, when private repository delivery was authorized. Each compares the existing milestone snapshot with its predecessor; the commits and timestamps were not rewritten. They are review records for code already on `main`, not pending integrations into `main`, and draft status does not imply reviewer approval.
+
+Remaining delivery work includes owner-managed collaborator invitations, a working deployment with hosted integration checks, and the narrated demonstration. Local and live validation evidence above describes the checks already completed.
+
+## Deployment preparation
+
+The existing Vercel project `qingjiatsangs-projects/agent-dashboard` was inspected on 2026-09-07. It has no deployments, Git link, or environment variables. Node 24.x, Fluid Compute, and Vercel Authentication protection are already enabled; its framework is still `Other`. These are preparation findings, not a completed deployment.
+
+For the first authorized preview, configure the project as follows:
+
+| Setting | Prepared value |
+| --- | --- |
+| Framework | Next.js |
+| Root directory | Repository root |
+| Node.js | 24.x, consistent with the repository engine range |
+| Install command | `pnpm install --frozen-lockfile` |
+| Build command | `pnpm build` |
+| Output directory | Next.js framework default |
+| Access | Retain the existing Vercel Authentication protection |
+| Live service variables | `AI_SERVICES_ENABLED=true`, `ANTHROPIC_MODEL=claude-sonnet-4-6`, `ANTHROPIC_BASE_URL=https://slb-v1.api.fan/v1` |
+| Secret variables | Supply `ANTHROPIC_API_KEY` and `E2B_API_KEY` only through Vercel's server environment configuration |
+
+The [Vercel Node.js documentation](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions) lists 24.x as supported. The chat route declares a 300-second maximum, with a 280-second application timeout; check the deployed function's effective limit against the [duration documentation](https://vercel.com/docs/functions/configuring-functions/duration). Keep Fluid Compute enabled. No Vercel Sandbox snapshot or Vercel Sandbox API key is used.
+
+After the protected preview is authorized and deployed, verify lazy desktop creation, a complete real weather task, viewer/tool details, history recovery, and cleanup on the hosted URL. Confirm the reviewer's eventual access path and final production URL before final submission. A successful local build is not evidence that these hosted checks have passed.

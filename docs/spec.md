@@ -1,6 +1,6 @@
 # AI Agent Dashboard Specification
 
-Version: 0.8 · Status: owner-approved product specification; M0–M3 implemented locally; real weather acceptance passed, remaining live checks open
+Version: 0.9 · Status: owner-approved product specification; M0–M3 implemented locally; real weather acceptance passed, remaining live checks open
 
 This document defines the approved product and its acceptance criteria. The owner authorized a continuous local implementation goal covering M1 review, M2 dashboard, M3 sessions/recovery, offline verification, and reviewed local incremental commits. M0–M3 are implemented; local evidence is recorded in [validation.md](validation.md). The owner subsequently authorized bounded PackyAPI/E2B tests, visible browser testing, and changing models if needed. A complete real weather run passed with the existing Sonnet 4.6 model; results, costs, and remaining limits are recorded in [live-validation.md](live-validation.md). All acceptance requirements remain mandatory for delivery. The owner authorized reviewed incremental local commits after each independently verifiable stage, including these live-validation fixes. Pushes and deployment remain separate.
 
@@ -349,10 +349,10 @@ During authorized development, make small commits in real working order, each wi
 
 ### 11.2 Final submission
 
-- Create an independent **private** GitHub repository for the submission, retain upstream history and attribution, and configure it as `origin`; `upstream` remains the source reference. The owner authorized this private repository setup and code delivery on 2026-09-07; `origin` is `QingjiaTsang/agent-dashboard`.
+- Create an independent **private** GitHub repository for the submission, retain upstream history and attribution, and configure it as `origin`; `upstream` remains the source reference. The owner authorized this private repository setup and code delivery on 2026-09-07; `origin` is `QingjiaTsang/agent-dashboard` and `main` contains the submission. Draft PRs #1–#5 preserve the original milestone boundaries as retrospective review records, with unchanged commit identities/timestamps; the README links each scope.
 - The English README begins with `Author: Qingjia Tsang`, using the owner's supplied full name. Include setup, environment variable names without values, baseline/resolved versions, architecture, product decisions, actual concurrency/refresh limits, verification evidence, and known limitations.
 - Grant the assignment's requested collaborators access: `lingjiekong`, `ghamry03`, `goldmermaid`, and `EnergentAI`. The owner will send these invitations personally; the agent must not send them.
-- Provide a deployed working app. Validate its real streaming/tool path and actual environment limits, rather than assuming a successful local build proves deployment readiness.
+- Provide a deployed working app. The prepared target is the existing personal Vercel project `qingjiatsangs-projects/agent-dashboard`; it currently has no deployments, and its Next.js settings and server environment remain to be applied for an authorized protected preview. Validate its real streaming/tool path and actual environment limits, rather than assuming a successful local build proves deployment readiness.
 - Record a five-minute video **with sound** showing the split/resizing/debug features, `What's the weather in Dubai?`, session listing/switching/creation, and key code and decisions.
 - Keep confidential original assignment documents and secrets out of public destinations. Retain the supplied originals in the parent workspace.
 
