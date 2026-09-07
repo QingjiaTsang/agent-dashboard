@@ -225,3 +225,59 @@ test("uses shared event records for tool cards, counters, and selected debug det
     fullPage: true,
   });
 });
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 1024, height: 768 },
+  { width: 768, height: 1024 },
+]) {
+  test(`keeps the split usable and keyboard/pointer resizable at ${viewport.width}×${viewport.height}`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    const chat = page.getByRole("region", { name: "Chat", exact: true });
+    const desktop = page.getByRole("region", {
+      name: "Desktop and tool details",
+    });
+    const splitter = page.getByRole("separator", {
+      name: "Resize chat and desktop",
+    });
+    const left = await chat.boundingBox();
+    const right = await desktop.boundingBox();
+    expect(left && right && left.x < right.x).toBe(true);
+    await expect(page.getByRole("textbox", { name: "Task" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Start desktop" }),
+    ).toBeVisible();
+    await splitter.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(async () => (await chat.boundingBox())?.width)
+      .toBeGreaterThan(left?.width ?? 0);
+    const beforeDrag = await chat.boundingBox();
+    const handle = await splitter.boundingBox();
+    if (!handle) throw new Error("The splitter has no pointer target.");
+    await page.mouse.move(
+      handle.x + handle.width / 2,
+      handle.y + handle.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(handle.x - 45, handle.y + handle.height / 2, {
+      steps: 8,
+    });
+    await page.mouse.up();
+    await expect
+      .poll(async () => (await chat.boundingBox())?.width)
+      .toBeLessThan(beforeDrag?.width ?? 0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: testInfo.outputPath("dashboard-layout.png"),
+      fullPage: true,
+    });
+  });
+}

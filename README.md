@@ -4,7 +4,7 @@ Author: [Your Full Name]
 
 An extension of Vercel's Computer Use demo using Next.js, the AI SDK, Anthropic-compatible model access, and E2B Desktop. The approved product and requirement traceability are in [docs/spec.md](docs/spec.md).
 
-**Local implementation: M0 foundation and M1 event flow.** Provider configuration, streaming tool execution, desktop controls, typed event recording, a Jotai event store, and basic card/debug inspection are implemented. M0 is committed as `8eb2bfd`; M1 has been reviewed and verified locally; it is the next event-flow milestone after M0. The final dashboard layout, multi-session history, and delivery remain later milestones. Real PackyAPI, E2B, VNC, and weather-task acceptance have not been verified. Replace the author placeholder with the owner's supplied full name before submission.
+**Local implementation: M0 foundation, M1 events, and M2 dashboard.** The left conversation and right live desktop are resizable; tool cards, historical captures, command/action details, and Debug share typed event records. M0 is `8eb2bfd`, M1 is `d67cf8a`, and M2 follows as a reviewed layout/rendering milestone. The current page still has one in-memory session; multi-session history is M3. Real PackyAPI, E2B, VNC, and weather-task acceptance have not been verified. Replace the author placeholder with the owner's supplied full name before submission.
 
 ## Run locally without service credit
 
@@ -43,7 +43,7 @@ The provider URL, actual token group, streaming Computer Use protocol, image rou
 - **Backend:** Next.js route handlers validate configuration and messages, then run the AI SDK's server-side model/tool loop. The model can request a computer action; E2B executes it and returns an image or text for the next model step.
 - **Desktop lifecycle:** `Start desktop` and task submission share one pending preparation. Stop aborts the local request and asks the server to terminate that desktop. Late preparation results cannot replace a newer attempt. The server verifies a signed, expiring desktop token bound to the owning session instead of trusting an arbitrary sandbox ID.
 - **Limits:** Up to 30 model steps, a 280-second request timeout, a five-minute desktop lease (reconnections use the remaining lease; signed cleanup stays available after expiry), and a 60-second Bash command limit. Tool failure stops the loop; ambiguous operations are not automatically replayed. Cleanup is best effort, and a stopped request does not undo remote actions. Real cancellation and hosting limits remain unverified.
-- **React Compiler:** Explicitly enabled through Next.js 15's experimental compiler configuration using the stable compiler package. The message renderer has no manual `React.memo` wrapper. Jotai atom identities are kept stable with `useMemo`. The required VNC rendering boundary and measurement are still M2 work.
+- **React Compiler:** Explicitly enabled through Next.js 15's experimental compiler configuration using the stable compiler package. The message renderer has no manual `React.memo` wrapper. Jotai atom identities are kept stable with `useMemo`. Chat state lives inside `ChatPanel`; `DesktopViewer` receives only its connection URL. The test-only React Profiler measures zero additional viewer commits during text/tool streaming, the elapsed-time tick, Debug expansion, and capture selection. Actual remote VNC continuity still needs G2 validation.
 - **State:** The SDK owns live messages; Jotai owns normalized events, screenshot resources, selection, task ownership, and derived counters/status. The current UI has one in-memory session and one running task. Multi-session controls and localStorage history are M3 work. TanStack Query is not needed for the current imperative start/stop requests.
 
 The dependency migration replaces the historical AI SDK 4/client continuation APIs as a coherent set; screenshots become image tool results for the current provider. Next.js stays on its patched 15 line. This avoids retaining the retired Claude 3.7 default while mixing incompatible SDK generations.
@@ -75,9 +75,15 @@ The adapter records application-issued E2B operations; it does not infer manual 
 
 Relevant installed-version references: [AI SDK streaming data](https://ai-sdk.dev/docs/ai-sdk-ui/streaming-data), [Jotai store](https://jotai.org/docs/core/store), and [Jotai atom identity](https://jotai.org/docs/core/atom).
 
+## Dashboard and rendering (M2)
+
+The conversation is on the left and the desktop stays on the right at desktop/tablet widths. Drag the divider or focus it and use arrow keys. Tool cards select the inspector without executing another action. Historical screenshots include capture time and a full-resolution download; Bash exposes command, stdout, stderr, and exit code; other actions show their actual recorded arguments. Pending cards show explicitly estimated elapsed time; final durations remain server measurements. Long results scroll inside their region.
+
+The viewer, toolbar, and inspector are separate siblings. Chat/event updates and the local elapsed timer cannot render the viewer through their parent. This isolation works in the uncompiled React component test, independently of the production React Compiler. Connection changes may legitimately update it. See [validation evidence](docs/validation.md) for measurement scope and deferred live checks.
+
 ## Verification
 
-Verified locally on 2026-09-07: type checking, lint, production build/start, 57 Vitest tests, and 3 Chromium tests passed. The build retains an upstream `metadataBase` fallback warning; choose the final deployment URL during delivery. Tests use fake credentials with mocked model responses and a loopback E2B endpoint; no real desktop or model integration has been validated.
+Verified locally on 2026-09-07: type checking, lint, production build/start, 58 Vitest tests, and 6 Chromium tests passed. The build retains an upstream `metadataBase` fallback warning; choose the final deployment URL during delivery. Tests use fake credentials with mocked model responses and a loopback E2B endpoint; no real desktop or model integration has been validated.
 
 ```bash
 pnpm typecheck
@@ -99,12 +105,12 @@ Browser tests start the production build on port 3100 with live services forced 
 | Event tests              | Forward transitions, duplicate/late delivery, stop settlement, task ownership, parent/child counts, shared images, execution-side duration, and malformed desktop streams |
 | Chromium tests           | Production page input/submission, safe disabled-service errors, simulated streamed tool failure, usable retry controls, and matching card/count/debug records             |
 
-Offline checks establish application behavior under controlled inputs. They do not satisfy the spec's real model/desktop gates or final acceptance. Current missing features and live checks are listed in spec sections 9–11; the current page is the foundation, not the final dashboard.
+Offline checks establish application behavior under controlled inputs. They do not satisfy the spec's real model/desktop gates or final acceptance. Current missing features and live checks are listed in spec sections 9–11; multi-session persistence and the real integration gates remain open.
 
 ## Source lineage and delivery
 
-The source starts from upstream E2B commit `a4eb920261b52986ab6acd2ac6bdc937a5b7d7bd`. Local `main` retains the later Vercel Sandbox migration for reference; development uses `feat/agent-dashboard`. The initial spec-only commit is `9b62cd7`. M0 was reviewed, corrected, and committed as `8eb2bfd` before M1 implementation. M1 follows as a separate reviewed event-flow milestone.
+The source starts from upstream E2B commit `a4eb920261b52986ab6acd2ac6bdc937a5b7d7bd`. Local `main` retains the later Vercel Sandbox migration for reference; development uses `feat/agent-dashboard`. The initial spec-only commit is `9b62cd7`. M0 was reviewed, corrected, and committed as `8eb2bfd` before M1 implementation. M1 was reviewed and committed as `d67cf8a`, followed by the separate M2 dashboard milestone.
 
 The upstream demo was built by the [Vercel team and community contributors](https://github.com/vercel-labs/ai-sdk-computer-use). Their history and attribution are retained. The future submission uses an independent private repository as `origin`, with the original repository retained as `upstream`.
 
-Remaining delivery work includes the actual author line, dashboard/session milestones, real integration and rendering measurements, authorized incremental commits and milestone PRs, private repository access, a working deployment, and the narrated demonstration. No remote repository, push, deployment, or collaborator invitation is performed by these setup commands.
+Remaining delivery work includes the actual author line, the session milestone, real integration and remote viewer checks, authorized incremental commits and milestone PRs, private repository access, a working deployment, and the narrated demonstration. No remote repository, push, deployment, or collaborator invitation is performed by these setup commands.
