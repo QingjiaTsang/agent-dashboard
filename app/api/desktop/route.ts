@@ -1,7 +1,10 @@
+import { EventRecorder, OperationTrace } from "@/lib/events/recorder";
+import { operationResponse } from "@/lib/server/operation-response";
 import { desktopRequestSchema } from "@/lib/desktop";
-import { createDesktop, getDesktop } from "@/lib/e2b/utils";
+import { createDesktop, getDesktop, killDesktop } from "@/lib/e2b/utils";
 import {
   ConfigurationError,
+  getE2BKey,
   getModelConfig,
   requireLiveServices,
 } from "@/lib/server/config";
@@ -9,6 +12,7 @@ import {
   createDesktopToken,
   DesktopTokenError,
   readDesktopToken,
+  assertDesktopSession,
 } from "@/lib/server/desktop-token";
 
 export async function POST(request: Request) {
@@ -23,20 +27,29 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     if (body.data.intent === "task") getModelConfig();
-    const desktop = body.data.token
-      ? await getDesktop(readDesktopToken(body.data.token))
-      : await createDesktop();
-    if (request.signal.aborted && !body.data.token) {
-      await desktop.kill().catch(() => undefined);
-      return Response.json(
-        { error: "Desktop preparation was cancelled." },
-        { status: 499 },
-      );
-    }
-    return Response.json({
-      id: desktop.sandboxId,
-      streamUrl: desktop.stream.getUrl(),
-      token: body.data.token ?? createDesktopToken(desktop.sandboxId),
+    getE2BKey();
+    const { token, context } = body.data;
+    const lease = token ? readDesktopToken(token) : undefined;
+    if (lease) assertDesktopSession(lease, context.sessionId);
+    return operationResponse(async (emit) => {
+      const recorder = new EventRecorder(context, emit, lease?.id ?? null);
+      const trace = new OperationTrace(recorder);
+      const desktop = lease
+        ? await getDesktop(lease, trace)
+        : await createDesktop(trace);
+      if (request.signal.aborted && !token) {
+        await killDesktop(desktop.sandboxId, trace).catch(() => undefined);
+        throw new Error("Desktop preparation was cancelled.");
+      }
+      return {
+        kind: "desktop",
+        data: {
+          id: desktop.sandboxId,
+          streamUrl: desktop.stream.getUrl(),
+          token:
+            token ?? createDesktopToken(desktop.sandboxId, context.sessionId),
+        },
+      };
     });
   } catch (error) {
     if (error instanceof ConfigurationError)

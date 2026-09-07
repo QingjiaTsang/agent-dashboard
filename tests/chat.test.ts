@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
 import { simulateReadableStream } from "ai";
 import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
+import { z } from "zod";
+import { eventUpdateSchema, type EventUpdate } from "@/lib/events/schema";
+import { context } from "./event-fixtures";
 import { POST } from "@/app/api/chat/route";
 import { createDesktopToken } from "@/lib/server/desktop-token";
 
@@ -63,7 +66,11 @@ function request(
 ) {
   return new Request("http://localhost/api/chat", {
     method: "POST",
-    body: JSON.stringify({ token: createDesktopToken("desktop-1"), messages }),
+    body: JSON.stringify({
+      context,
+      token: createDesktopToken("desktop-1", context.sessionId),
+      messages,
+    }),
   });
 }
 beforeEach(() => {
@@ -224,4 +231,182 @@ describe("actual SDK streaming with simulated model and desktop", () => {
       expect(await text).toContain("time limit");
     }
   });
+});
+
+function streamEvents(text: string): EventUpdate[] {
+  return text.split("\n").flatMap((line) => {
+    if (!line.startsWith("data: {") || !line.includes('"type":"data-'))
+      return [];
+    const chunk = z
+      .object({ type: z.string(), data: z.unknown() })
+      .parse(JSON.parse(line.slice(6)));
+    return [
+      eventUpdateSchema.parse({ kind: chunk.type.slice(5), data: chunk.data }),
+    ];
+  });
+}
+
+describe("streamed event integration", () => {
+  it("publishes pending tool and VM events before an operation resolves, then shares the screenshot resource", async () => {
+    let release!: (value: Uint8Array) => void;
+    mocks.screenshot.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    model(toolParts("computer", { action: "screenshot" }), textParts);
+    const response = await POST(request());
+    if (!response.body) throw new Error("Expected a streaming body");
+    let received = "";
+    const consumed = (async () => {
+      const reader = response
+        .body!.pipeThrough(new TextDecoderStream())
+        .getReader();
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        received += chunk.value;
+      }
+      reader.releaseLock();
+    })();
+    await vi.waitFor(() =>
+      expect(
+        streamEvents(received).some(
+          (update) =>
+            update.kind === "event" &&
+            update.data.source === "vm" &&
+            update.data.type === "screenshot" &&
+            update.data.phase === "executing",
+        ),
+      ).toBe(true),
+    );
+    expect(received).not.toContain('"type":"tool-output-available"');
+    release(new Uint8Array([1, 2, 3]));
+    await consumed;
+    const updates = streamEvents(received);
+    const images = updates.filter((update) => update.kind === "image");
+    const complete = updates.flatMap((update) =>
+      update.kind === "event" && update.data.phase === "completed"
+        ? [update.data]
+        : [],
+    );
+    expect(images).toHaveLength(1);
+    const tool = complete.find((event) => event.source === "tool");
+    const capture = complete.find(
+      (event) => event.source === "vm" && event.type === "screenshot",
+    );
+    expect(tool).toMatchObject({
+      sessionId: context.sessionId,
+      runId: context.runId,
+      toolCallId: "call-1",
+      payload: { imageId: images[0].data.id },
+    });
+    expect(capture).toMatchObject({
+      parentEventId: tool?.id,
+      payload: { imageId: images[0].data.id },
+    });
+    expect(complete).toHaveLength(4);
+    expect(JSON.stringify(complete)).not.toContain("AQID");
+  });
+
+  it("records invalid tool input as a failed attempt without a VM operation", async () => {
+    model(toolParts("computer", { action: "invented_action" }));
+    const updates = streamEvents(await (await POST(request())).text());
+    expect(
+      updates.some(
+        (update) => update.kind === "event" && update.data.source === "vm",
+      ),
+    ).toBe(false);
+    expect(updates).toContainEqual(
+      expect.objectContaining({
+        kind: "event",
+        data: expect.objectContaining({
+          type: "invalid_tool",
+          toolCallId: "call-1",
+          phase: "failed",
+          duration: null,
+        }),
+      }),
+    );
+    expect(mocks.connect).not.toHaveBeenCalled();
+  });
+
+  it.each(["returned", "thrown"])(
+    "preserves a %s nonzero command result in failed tool and VM events",
+    async (mode) => {
+      const result = {
+        stdout: "partial output",
+        stderr: "command failed",
+        exitCode: 1,
+      };
+      if (mode === "returned") mocks.command.mockResolvedValue(result);
+      else
+        mocks.command.mockRejectedValue(
+          Object.assign(new Error("private SDK details"), result),
+        );
+      model(toolParts("bash", { command: "false" }));
+      const stream = await (await POST(request())).text();
+      const failed = streamEvents(stream).flatMap((update) =>
+        update.kind === "event" && update.data.phase === "failed"
+          ? [update.data]
+          : [],
+      );
+      expect(failed).toHaveLength(2);
+      expect(
+        failed.every(
+          (event) =>
+            event.type === "bash" &&
+            event.payload.exitCode === 1 &&
+            event.payload.stderr === result.stderr,
+        ),
+      ).toBe(true);
+      expect(stream).not.toContain("private SDK details");
+    },
+  );
+});
+
+it.each([{ command: "   " }, { command: "echo hello", restart: true }])(
+  "records application-rejected Bash arguments without execution timing: %j",
+  async (input) => {
+    model(toolParts("bash", input));
+    const stream = await (await POST(request())).text();
+    const events = streamEvents(stream).flatMap((update) =>
+      update.kind === "event" ? [update.data] : [],
+    );
+    expect(events.map((event) => event.phase)).toEqual(["initiated", "failed"]);
+    expect(events[1]).toMatchObject({
+      type: "bash",
+      startedAt: null,
+      endedAt: null,
+      duration: null,
+      error: { code: "invalid_input" },
+    });
+    expect(stream).toContain("No desktop action was executed");
+    expect(mocks.connect).not.toHaveBeenCalled();
+  },
+);
+
+it("retains the cursor result in both the parent tool and VM records", async () => {
+  mocks.connect.mockResolvedValue({
+    isRunning: async () => true,
+    getCursorPosition: async () => ({ x: 42, y: 70 }),
+  });
+  model(toolParts("computer", { action: "cursor_position" }), textParts);
+  const events = streamEvents(await (await POST(request())).text()).flatMap(
+    (update) =>
+      update.kind === "event" &&
+      update.data.type === "pointer" &&
+      update.data.phase === "completed"
+        ? [update.data]
+        : [],
+  );
+  expect(events).toHaveLength(2);
+  expect(
+    events.every(
+      (event) =>
+        event.type === "pointer" &&
+        event.payload.coordinate?.join() === "42,70",
+    ),
+  ).toBe(true);
 });
