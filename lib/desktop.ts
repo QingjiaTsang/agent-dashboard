@@ -10,6 +10,7 @@ export const desktopConnectionSchema = z.object({
   id: z.string().min(1),
   streamUrl: z.url(),
   token: z.string().min(1),
+  expiresAt: z.number().finite().positive(),
 });
 export type DesktopConnection = z.infer<typeof desktopConnectionSchema>;
 export const desktopRequestSchema = z.object({

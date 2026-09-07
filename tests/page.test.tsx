@@ -32,9 +32,11 @@ vi.mock("@/components/desktop-viewer", async (importOriginal) => {
 const desktop = {
   id: "desktop-1",
   token: "test-desktop-token",
+  expiresAt: Date.now() + 300_000,
   streamUrl: "https://desktop.e2b.app",
 };
 beforeEach(() => {
+  window.localStorage.clear();
   Object.assign(Element.prototype, { scrollIntoView: vi.fn() });
   vi.stubGlobal(
     "ResizeObserver",
@@ -218,6 +220,7 @@ describe("page preparation and recovery", () => {
                 ...desktop,
                 id: "replacement",
                 token: "replacement-token",
+                expiresAt: Date.now() + 300_000,
                 streamUrl: "https://replacement.e2b.app",
               },
             })
@@ -244,6 +247,7 @@ describe("page preparation and recovery", () => {
       ...desktop,
       id: "desktop-2",
       token: "token-2",
+      expiresAt: Date.now() + 300_000,
       streamUrl: "https://second.e2b.app",
     };
     const network = vi
@@ -275,7 +279,11 @@ describe("page preparation and recovery", () => {
       "src",
       replacement.streamUrl + "/",
     );
-    expect(network).toHaveBeenCalledTimes(3);
+    expect(network).toHaveBeenCalledTimes(4);
+    expect(network.mock.calls[3][0]).toBe("/api/kill-desktop");
+    expect(JSON.parse(String(network.mock.calls[3][1]?.body)).token).toBe(
+      desktop.token,
+    );
     expect(JSON.parse(String(network.mock.calls[2][1]?.body)).token).toBe(
       replacement.token,
     );
@@ -393,4 +401,102 @@ it("isolates viewer commits from streamed text, tool events, debug and capture s
     expect(screen.getByRole("button", { name: "Send task" })).toBeDefined(),
   );
   expect(viewerCommits.mock.calls.length - baseline).toBe(0);
+});
+
+it("reloads the viewer after an explicit reconnect even when its URL is unchanged", async () => {
+  const user = userEvent.setup();
+  const network = vi
+    .fn<typeof fetch>()
+    .mockImplementation(() =>
+      Promise.resolve(operationResult({ kind: "desktop", data: desktop })),
+    );
+  vi.stubGlobal("fetch", network);
+  render(<Chat />);
+  await user.click(screen.getByRole("button", { name: "Start desktop" }));
+  const original = await screen.findByTitle("Remote desktop");
+  fireEvent.load(original);
+  await user.click(screen.getByRole("button", { name: "Reconnect desktop" }));
+  await waitFor(() =>
+    expect(screen.getByTitle("Remote desktop")).not.toBe(original),
+  );
+  expect(original.isConnected).toBe(false);
+  expect(screen.getByTitle("Remote desktop").getAttribute("src")).toBe(
+    desktop.streamUrl,
+  );
+  expect(JSON.parse(String(network.mock.calls[1][1]?.body)).token).toBe(
+    desktop.token,
+  );
+});
+
+it("keeps A running while B is editable, routes completion to A, and preserves B's draft", async () => {
+  const user = userEvent.setup();
+  let writer!: ReadableStreamDefaultController<UIMessageChunk>;
+  const stream = createUIMessageStreamResponse({
+    stream: new ReadableStream<UIMessageChunk>({
+      start(controller) {
+        writer = controller;
+      },
+    }),
+  });
+  const network = vi
+    .fn<typeof fetch>()
+    .mockImplementation((url) =>
+      Promise.resolve(
+        url === "/api/desktop"
+          ? operationResult({ kind: "desktop", data: desktop })
+          : stream,
+      ),
+    );
+  vi.stubGlobal("fetch", network);
+  render(<Chat />);
+  await user.type(screen.getByRole("textbox"), "Weather in Dubai{Enter}");
+  await waitFor(() => expect(network).toHaveBeenCalledTimes(2));
+  const scope = eventContextSchema.parse(
+    JSON.parse(String(network.mock.calls[1][1]?.body)).context,
+  );
+  writer.enqueue({
+    type: "start",
+    messageId: "answer-a",
+    messageMetadata: { sessionId: scope.sessionId, runId: scope.runId },
+  });
+  await user.click(screen.getByRole("button", { name: "Sessions" }));
+  expect(screen.getByLabelText("Task running")).toBeDefined();
+  await user.click(screen.getByRole("button", { name: "New session" }));
+  await user.type(screen.getByRole("textbox"), "Look up flights later");
+  expect(screen.getByRole("button", { name: "Send task" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(network).toHaveBeenCalledTimes(2);
+  writer.enqueue({ type: "text-start", id: "answer" });
+  writer.enqueue({
+    type: "text-delta",
+    id: "answer",
+    delta: "A's weather result",
+  });
+  writer.enqueue({ type: "text-end", id: "answer" });
+  writer.enqueue({ type: "finish", finishReason: "stop" });
+  writer.close();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Send task" })).toHaveProperty(
+      "disabled",
+      false,
+    ),
+  );
+  expect(screen.queryByText("A's weather result")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Sessions" }));
+  expect(screen.getByLabelText("New result")).toBeDefined();
+  await user.click(
+    screen.getByRole("button", { name: "Open session Weather in Dubai" }),
+  );
+  expect(await screen.findByText("A's weather result")).toBeDefined();
+  await user.click(screen.getByRole("button", { name: "Sessions" }));
+  expect(screen.queryByLabelText("New result")).toBeNull();
+  await user.click(
+    screen.getByRole("button", { name: "Open session New session" }),
+  );
+  expect(screen.getByRole("textbox")).toHaveProperty(
+    "value",
+    "Look up flights later",
+  );
 });

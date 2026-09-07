@@ -1,7 +1,12 @@
 import { EventRecorder, OperationTrace } from "@/lib/events/recorder";
 import { operationResponse } from "@/lib/server/operation-response";
 import { desktopRequestSchema } from "@/lib/desktop";
-import { createDesktop, getDesktop, killDesktop } from "@/lib/e2b/utils";
+import {
+  createDesktop,
+  getDesktop,
+  killDesktop,
+  getExistingStreamUrl,
+} from "@/lib/e2b/utils";
 import {
   ConfigurationError,
   getE2BKey,
@@ -34,6 +39,7 @@ export async function POST(request: Request) {
     return operationResponse(async (emit) => {
       const recorder = new EventRecorder(context, emit, lease?.id ?? null);
       const trace = new OperationTrace(recorder);
+      const expiresAt = lease?.expiresAt ?? Date.now() + 300_000;
       const desktop = lease
         ? await getDesktop(lease, trace)
         : await createDesktop(trace);
@@ -45,9 +51,13 @@ export async function POST(request: Request) {
         kind: "desktop",
         data: {
           id: desktop.sandboxId,
-          streamUrl: desktop.stream.getUrl(),
+          expiresAt,
+          streamUrl: lease
+            ? getExistingStreamUrl(desktop)
+            : desktop.stream.getUrl(),
           token:
-            token ?? createDesktopToken(desktop.sandboxId, context.sessionId),
+            token ??
+            createDesktopToken(desktop.sandboxId, context.sessionId, expiresAt),
         },
       };
     });

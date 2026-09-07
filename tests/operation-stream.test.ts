@@ -17,6 +17,7 @@ describe("desktop event stream boundary", () => {
     const connection = {
       id: "desktop-1",
       token: "test-token",
+      expiresAt: Date.now() + 300_000,
       streamUrl: "https://desktop.e2b.app",
     };
     const bytes = new TextEncoder().encode(

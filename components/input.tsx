@@ -4,6 +4,7 @@ interface InputProps {
   input: string;
   handleInputChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => void;
   busy: boolean;
+  blocked?: boolean;
   stopping: boolean;
   stop: () => void;
 }
@@ -12,6 +13,7 @@ export function Input({
   input,
   handleInputChange,
   busy,
+  blocked = false,
   stopping,
   stop,
 }: InputProps) {
@@ -53,7 +55,7 @@ export function Input({
           <button
             type="submit"
             aria-label="Send task"
-            disabled={!input.trim()}
+            disabled={blocked || !input.trim()}
             className="rounded-lg bg-zinc-900 p-2 text-white disabled:opacity-30"
           >
             <ArrowUp className="size-4" />

@@ -9,8 +9,12 @@ function signature(payload: string) {
     .update(`agent-desktop:${payload}`)
     .digest("base64url");
 }
-export function createDesktopToken(id: string, sessionId: string) {
-  const payload = `${id}.${sessionId}.${Date.now() + 300_000}`;
+export function createDesktopToken(
+  id: string,
+  sessionId: string,
+  expiresAt = Date.now() + 300_000,
+) {
+  const payload = `${id}.${sessionId}.${expiresAt}`;
   return `${payload}.${signature(payload)}`;
 }
 export function readDesktopToken(

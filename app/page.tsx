@@ -2,6 +2,11 @@
 import { Provider } from "jotai";
 import { Monitor } from "lucide-react";
 import { DesktopProvider } from "@/lib/desktop-context";
+import {
+  SessionNavigation,
+  WorkspaceWarning,
+  StorageNotice,
+} from "@/components/session-navigation";
 import { ChatPanel } from "@/components/chat-panel";
 import { DesktopPanel } from "@/components/desktop-panel";
 import {
@@ -27,10 +32,10 @@ export default function Chat() {
                 Observe. Inspect. Continue.
               </span>
             </div>
-            <span className="rounded-md border bg-zinc-50 px-2 py-1 text-[11px] text-zinc-500">
-              Single task
-            </span>
+            <SessionNavigation />
           </header>
+          <WorkspaceWarning />
+          <StorageNotice />
           <ResizablePanelGroup
             direction="horizontal"
             keyboardResizeBy={5}

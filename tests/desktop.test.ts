@@ -67,6 +67,7 @@ describe("desktop lifecycle", () => {
         kind: "desktop",
         data: {
           id: "desktop-1",
+          expiresAt: expect.any(Number),
           streamUrl: "https://desktop.e2b.app",
         },
       },
@@ -181,4 +182,38 @@ it("rejects a desktop token presented by another session", async () => {
     ).status,
   ).toBe(410);
   expect(mock.kill).not.toHaveBeenCalled();
+});
+
+it("restores the viewer address on reconnect without restarting the existing VNC server", async () => {
+  vi.stubEnv("AI_SERVICES_ENABLED", "true");
+  const getUrl = vi.fn(() => {
+    throw new Error("Server is not running");
+  });
+  const start = vi.fn(() => {
+    throw new Error("Stream is already running");
+  });
+  mock.connect.mockResolvedValue({
+    sandboxId: "desktop-1",
+    isRunning: async () => true,
+    getHost: (port: number) => `${port}-desktop-1.e2b.app`,
+    stream: { getUrl, start },
+  });
+  const token = createDesktopToken("desktop-1", context.sessionId);
+  const result = await readOperationResponse(
+    await prepare(request({ token })),
+    () => undefined,
+  );
+  expect(result).toMatchObject({
+    kind: "desktop",
+    data: {
+      id: "desktop-1",
+      token,
+      expiresAt: readDesktopToken(token).expiresAt,
+      streamUrl:
+        "https://6080-desktop-1.e2b.app/vnc.html?autoconnect=true&resize=scale",
+    },
+  });
+  expect(getUrl).not.toHaveBeenCalled();
+  expect(start).not.toHaveBeenCalled();
+  expect(mock.create).not.toHaveBeenCalled();
 });
