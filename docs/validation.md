@@ -61,3 +61,10 @@ The initial new-test invocation exposed an ES-module fixture path in the CommonJ
 
 
 Final Vitest verification passed **79 tests in nine files** with `pnpm exec vitest run --maxWorkers=1 --testTimeout=30000` (29.0 seconds). Earlier default-timeout runs during high host CPU load exceeded the five-second harness limit in changing test cases: the step-limit/Profiler cases, then a desktop-retry case. They did not produce assertion mismatches. The final invocation changed only test-runner concurrency/time allowance; product limits, repository defaults, and assertions were unchanged. The complete suite, including the viewer Profiler's zero-extra-commit assertion, passed. TypeScript and ESLint also passed after the final code/test changes.
+
+
+## Hosted compatibility release verification
+
+The standard computer-tool adapter passed all 81 Vitest tests, TypeScript, and ESLint. After clarifying the tool description to match explicit screenshot execution, the 33 provider/route tests passed again. Vercel built and deployed the final runtime commit `8ea0da7` successfully. Real hosted screenshot/Bash, visible-browser weather, background completion, 25 structured events, cleanup, and five-image restoration are recorded in [live-validation.md](live-validation.md).
+
+A later local production rebuild was stopped after prolonged build time; compilation had succeeded in 3.4 minutes, but the full build did not finish. This canceled attempt is not recorded as a successful build, and the eleven production Chromium scenarios were not rerun against it. Their preceding recorded result remains the browser regression evidence; current production-build evidence comes from Vercel. The local server was restarted in development mode with process-only live settings and the owner's `.env` unchanged. Its first homepage compilation took 233 seconds on this host. No paid model or desktop request was made by that homepage check.
