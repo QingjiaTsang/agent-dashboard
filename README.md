@@ -150,6 +150,8 @@ The default `main` branch contains the complete current submission. These draft 
 
 The PRs were opened after local development, when private repository delivery was authorized. Each compares the existing milestone snapshot with its predecessor; the commits and timestamps were not rewritten. They are review records for code already on `main`, not pending integrations into `main`, and draft status does not imply reviewer approval.
 
+The Tailwind responsive extension is tracked separately in [PR #6](https://github.com/QingjiaTsang/agent-dashboard/pull/6), opened against `main` before integration. It preserves the responsive implementation commit and records automated verification plus the owner's successful mobile check.
+
 Remaining delivery work is owner-managed collaborator invitations and the narrated demonstration. Local and hosted validation evidence above describes the completed engineering checks.
 
 ## Vercel deployment

@@ -1,6 +1,6 @@
 # AI Agent Dashboard Specification
 
-Version: 0.13 · Status: owner-approved product specification; core deployed; Tailwind responsive extension locally verified
+Version: 0.13 · Status: owner-approved product specification; core deployed; Tailwind responsive extension locally verified and owner-accepted on mobile
 
 This document defines the approved product and its acceptance criteria. The owner authorized a continuous local implementation goal covering M1 review, M2 dashboard, M3 sessions/recovery, offline verification, and reviewed local incremental commits. M0–M3 are implemented; local evidence is recorded in [validation.md](validation.md). The owner subsequently authorized bounded PackyAPI/E2B tests, visible browser testing, and changing models if needed. A complete real weather run passed with the existing Sonnet 4.6 model; results, costs, and remaining limits are recorded in [live-validation.md](live-validation.md). All acceptance requirements remain mandatory for delivery. The owner authorized reviewed incremental local commits after each independently verifiable stage, including these live-validation fixes. The owner subsequently authorized private repository creation/pushes, Vercel deployment, and transfer of the required local service keys into server environment settings. Collaborator invitations remain owner-managed.
 
