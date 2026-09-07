@@ -1,6 +1,7 @@
 import { CommandFailure, EventRecorder } from "@/lib/events/recorder";
 import { eventContextSchema, messageMetadataSchema } from "@/lib/events/schema";
 import {
+  APICallError,
   convertToModelMessages,
   createUIMessageStreamResponse,
   createUIMessageStream,
@@ -110,6 +111,14 @@ export async function POST(request: Request) {
             maxRetries: 0,
             timeout: 280_000,
             abortSignal: request.signal,
+            onError: ({ error }) => {
+              console.error("Model request failed", {
+                name: error instanceof Error ? error.name : "UnknownError",
+                status: APICallError.isInstance(error)
+                  ? error.statusCode
+                  : undefined,
+              });
+            },
           });
           writer.merge(
             toUIMessageStream<typeof tools, AgentUIMessage>({
@@ -117,11 +126,21 @@ export async function POST(request: Request) {
               tools,
               sendStart: false,
               sendReasoning: false,
-              onError: (error) =>
-                error instanceof ToolActionError ||
-                error instanceof CommandFailure
-                  ? error.message
-                  : "The model request failed. Check service access and try again.",
+              onError: (error) => {
+                if (
+                  error instanceof ToolActionError ||
+                  error instanceof CommandFailure
+                )
+                  return error.message;
+                if (
+                  APICallError.isInstance(error) &&
+                  error.statusCode === 400 &&
+                  error.responseBody?.includes("Input tag '") &&
+                  error.responseBody.includes("expected tags")
+                )
+                  return "The model service rejected the configured tools. Check provider compatibility before retrying.";
+                return "The model request failed. Check service access and try again.";
+              },
             }).pipeThrough(
               new TransformStream({
                 transform(chunk, controller) {

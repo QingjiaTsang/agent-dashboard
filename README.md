@@ -28,7 +28,7 @@ On a fresh checkout, copy `.env.example` to an ignored `.env` if environment con
 | `AI_SERVICES_ENABLED` | Real service operations require the exact value `true`; missing or `false` disables them. Keep disabled until live validation is authorized.               |
 | `ANTHROPIC_API_KEY`   | Token for the selected forwarding-service group. Never place it in browser configuration.                                                                  |
 | `ANTHROPIC_BASE_URL`  | Explicit provider base URL. Expected PackyAPI value: `https://cf.api.fan/v1`; the SDK appends `/messages`. Do not provide the full messages endpoint.      |
-| `ANTHROPIC_MODEL`     | Current candidate: `claude-sonnet-4-6`, paired with `computer_20251124` (zoom disabled) and `bash_20250124`. Other model/tool combinations require review. |
+| `ANTHROPIC_MODEL`     | `claude-sonnet-4-6`, with a standard `computer` function tool and native `bash_20250124`. The computer action schema comes from the pinned SDK's `computer_20251124`; its native wire tag is not sent. Other combinations require validation. |
 | `E2B_API_KEY`         | Authorizes E2B desktop creation and operations.                                                                                                            |
 
 The server constructs `createAnthropic` with the configured key and base URL. Merely changing a key does not change the provider destination. Configuration is validated before a task prepares its desktop or starts the model request. Keys and desktop capability tokens are excluded from event/debug records; desktop connection state is currently kept only in memory.
@@ -42,6 +42,8 @@ AI_SERVICES_ENABLED=true ANTHROPIC_MODEL=claude-sonnet-4-6 ANTHROPIC_BASE_URL=ht
 ```
 
 This command uses service keys from the owner's ignored `.env` without editing it. It enables real paid operations. Remaining actions, history capacity, and deployment limits still need validation; see [live validation](docs/live-validation.md).
+
+Hosted testing reproduced PackyAPI's rejection of the native computer tool tag. The current adapter sends `computer` as a standard function tool, with an explicit desktop description and the same typed action schema, E2B execution, and image results. Bash retains its native definition. A bounded streamed image round trip passed while both tools remained available on the follow-up request. This intentionally replaces the native computer declaration; it does not claim that the forwarding service supports that declaration reliably. Hosted acceptance of this adapter is recorded separately in [live validation](docs/live-validation.md).
 
 ## Architecture and compatibility choices
 
@@ -150,7 +152,7 @@ Remaining delivery work includes owner-managed collaborator invitations, a worki
 
 ## Vercel deployment
 
-The owner authorized deployment to the existing personal project `qingjiatsangs-projects/agent-dashboard` on 2026-09-07. Next.js settings and the five service variables are configured for Preview and Production; both API keys use Vercel sensitive variables. Deployment uses the authenticated CLI and retains Vercel Authentication protection. A Git integration is not configured. Hosted acceptance is in progress.
+The production URL is [agent-dashboard-henna.vercel.app](https://agent-dashboard-henna.vercel.app/). The owner connected the private GitHub repository to the existing personal project `qingjiatsangs-projects/agent-dashboard`; pushes to `main` deploy production. Next.js settings and the five service variables are configured for Preview and Production; both API keys use Vercel sensitive variables. Existing deployment protection settings are retained. An anonymous request to the production homepage returned HTTP 200. The initial Git deployment is Ready, but the reported provider failure must pass hosted acceptance after the compatibility change.
 
 Applied project settings:
 
