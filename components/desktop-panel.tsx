@@ -1,14 +1,15 @@
 "use client";
 import { useAtomValue } from "jotai";
 import { Monitor, Loader2, Power } from "lucide-react";
-import { useWorkspaceDesktop, taskBusyAtom } from "@/lib/desktop-context";
+import { useWorkspaceDesktop } from "@/lib/desktop-context";
+import { capacityAtom } from "@/lib/sessions/workspace";
 import { Button } from "./ui/button";
 import { DesktopViewer } from "./desktop-viewer";
 import { ToolDetails } from "./tool-details";
 
 function DesktopToolbar() {
-  const { desktop } = useWorkspaceDesktop();
-  const busy = useAtomValue(taskBusyAtom);
+  const { sessionId, desktop } = useWorkspaceDesktop();
+  const busy = useAtomValue(capacityAtom)?.sessionId === sessionId;
   const pending = desktop.phase === "preparing" || desktop.phase === "stopping";
   return (
     <div className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-white px-4 py-2">
@@ -16,7 +17,7 @@ function DesktopToolbar() {
         <Monitor className="size-4 text-zinc-500" />
         Live desktop
       </h2>
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
         <span role="status" className="text-xs text-zinc-500">
           {desktop.phase === "preparing"
             ? "Preparing desktop..."
@@ -24,16 +25,22 @@ function DesktopToolbar() {
               ? "Stopping desktop..."
               : desktop.connection
                 ? "Desktop ready"
-                : "Desktop not started"}
+                : desktop.phase === "expired"
+                  ? "Desktop expired"
+                  : desktop.phase === "ended"
+                    ? "Desktop ended"
+                    : "Desktop not started"}
         </span>
         <Button
           size="sm"
           variant="outline"
           disabled={busy || pending}
           onClick={() =>
-            void (desktop.connection ? desktop.end() : desktop.prepare()).catch(
-              () => undefined,
-            )
+            void (
+              desktop.connection || desktop.cleanupRequired
+                ? desktop.end()
+                : desktop.prepare()
+            ).catch(() => undefined)
           }
         >
           {pending ? (
@@ -41,9 +48,29 @@ function DesktopToolbar() {
           ) : (
             <Power className="size-3.5" />
           )}
-          {desktop.connection ? "End desktop" : "Start desktop"}
+          {desktop.connection || desktop.cleanupRequired
+            ? "End desktop"
+            : "Start desktop"}
         </Button>
+        {desktop.connection && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy || pending}
+            onClick={() =>
+              void desktop.prepare("desktop", null, true).catch(() => undefined)
+            }
+          >
+            Reconnect desktop
+          </Button>
+        )}
       </div>
+      {desktop.connection && (
+        <p className="w-full text-right text-[10px] text-zinc-500">
+          Lease expires at{" "}
+          {new Date(desktop.connection.expiresAt).toLocaleTimeString()}
+        </p>
+      )}
     </div>
   );
 }
@@ -54,7 +81,7 @@ function DesktopSurface() {
     <div className="min-h-48 flex-1 overflow-hidden bg-zinc-100">
       {desktop.connection ? (
         <DesktopViewer
-          key={desktop.connection.id}
+          key={`${desktop.connection.id}:${desktop.revision}`}
           streamUrl={desktop.connection.streamUrl}
         />
       ) : (
@@ -65,11 +92,14 @@ function DesktopSurface() {
           <h3 className="text-sm font-medium">
             {desktop.phase === "preparing"
               ? "Preparing your desktop..."
-              : "Your agent’s desktop will appear here"}
+              : desktop.phase === "expired" || desktop.phase === "ended"
+                ? "Start a fresh desktop"
+                : "Your agent’s desktop will appear here"}
           </h3>
           <p className="mt-2 max-w-xs text-xs leading-5 text-zinc-500">
-            Send a task or select Start desktop when you are ready. Each session
-            uses its own temporary desktop.
+            {desktop.phase === "expired" || desktop.phase === "ended"
+              ? "Starting again creates a fresh browser. Previous screenshots remain in history, but the previous browser state is unavailable."
+              : "Send a task or select Start desktop when you are ready. Each session uses its own temporary desktop."}
           </p>
         </div>
       )}

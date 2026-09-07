@@ -1,9 +1,9 @@
 import { useEffect, useRef, type RefObject } from "react";
 
-export function useScrollToBottom(): [
-  RefObject<HTMLDivElement | null>,
-  RefObject<HTMLDivElement | null>,
-] {
+export function useScrollToBottom(
+  sessionId?: string,
+  onAtBottom?: (sessionId: string, atBottom: boolean) => void,
+): [RefObject<HTMLDivElement | null>, RefObject<HTMLDivElement | null>] {
   const containerRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -13,17 +13,22 @@ export function useScrollToBottom(): [
 
     if (container && end) {
       let following = true;
+      end.scrollIntoView({ behavior: "instant", block: "end" });
+      if (sessionId) onAtBottom?.(sessionId, true);
       const onScroll = () => {
         following =
           container.scrollHeight -
             container.scrollTop -
             container.clientHeight <
           80;
+        if (sessionId) onAtBottom?.(sessionId, following);
       };
       container.addEventListener("scroll", onScroll, { passive: true });
       const observer = new MutationObserver(() => {
-        if (following)
+        if (following) {
           end.scrollIntoView({ behavior: "instant", block: "end" });
+          if (sessionId) onAtBottom?.(sessionId, true);
+        }
       });
 
       observer.observe(container, {
@@ -38,7 +43,7 @@ export function useScrollToBottom(): [
         container.removeEventListener("scroll", onScroll);
       };
     }
-  }, []);
+  }, [sessionId, onAtBottom]);
 
   return [containerRef, endRef];
 }

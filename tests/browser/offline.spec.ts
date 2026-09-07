@@ -60,6 +60,7 @@ test("renders a simulated stream and failed tool with usable recovery controls",
           data: {
             id: "test-desktop",
             token: "test-token",
+            expiresAt: Date.now() + 300_000,
             streamUrl: "https://desktop.e2b.app",
           },
         }) + "\n",
@@ -127,6 +128,7 @@ test("uses shared event records for tool cards, counters, and selected debug det
           data: {
             id: "desktop-1",
             token: "test-token",
+            expiresAt: Date.now() + 300_000,
             streamUrl: "https://desktop.e2b.app",
           },
         }) + "\n",

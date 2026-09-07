@@ -77,3 +77,12 @@ export async function killDesktop(id: string, trace?: OperationTrace) {
     () => Sandbox.kill(id, { apiKey: getE2BKey() }),
   );
 }
+
+export function getExistingStreamUrl(desktop: Pick<Sandbox, "getHost">) {
+  // Desktop 2.3.3 does not populate stream.getUrl() on Sandbox.connect().
+  // New desktops use the SDK's default noVNC port and interactive scale mode.
+  const url = new URL(`https://${desktop.getHost(6080)}/vnc.html`);
+  url.searchParams.set("autoconnect", "true");
+  url.searchParams.set("resize", "scale");
+  return url.toString();
+}

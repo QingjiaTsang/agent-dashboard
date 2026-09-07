@@ -1,179 +1,40 @@
 "use client";
-import { useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport } from "ai";
-import { useStore } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
+import { MessageSquare, ArrowUpRight } from "lucide-react";
 import { EventDebug } from "@/components/event-debug";
-import {
-  agentEventSchema,
-  imageResourceSchema,
-  messageMetadataSchema,
-} from "@/lib/events/schema";
-import {
-  beginRunAtom,
-  beginOperationAtom,
-  finishRunAtom,
-  ingestEventAtom,
-} from "@/lib/events/store";
 import { PreviewMessage } from "@/components/message";
 import { Input } from "@/components/input";
 import { Button } from "@/components/ui/button";
-import { MessageSquare, ArrowUpRight } from "lucide-react";
 import { useScrollToBottom } from "@/lib/use-scroll-to-bottom";
-import { useWorkspaceDesktop, taskBusyAtom } from "@/lib/desktop-context";
-import { responseError } from "@/lib/desktop";
-import type { AgentUIMessage } from "@/lib/ai/types";
-
-const transport = new DefaultChatTransport<AgentUIMessage>({
-  api: "/api/chat",
-  fetch: async (input, init) => {
-    const response = await fetch(input, init);
-    if (!response.ok)
-      throw await responseError(
-        response,
-        "The model request failed. Please retry.",
-      );
-    return response;
-  },
-});
+import {
+  useWorkspaceDesktop,
+  useSessionRuntime,
+  useSessionMeta,
+} from "@/lib/desktop-context";
+import { capacityAtom } from "@/lib/sessions/workspace";
 
 export function ChatPanel() {
-  const store = useStore();
-  const { sessionId, desktop } = useWorkspaceDesktop();
-  const activeRun = useRef<string | null>(null);
-  const [input, setInput] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [stopped, setStopped] = useState(false);
-  const [stopping, setStopping] = useState(false);
-  const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
-  const manualStop = useRef(false);
-  const submittingRef = useRef(false);
-  const attempt = useRef(0);
-  const [containerRef, endRef] = useScrollToBottom();
-  const { messages, sendMessage, status, stop, error, clearError } =
-    useChat<AgentUIMessage>({
-      transport,
-      messageMetadataSchema,
-      dataPartSchemas: { event: agentEventSchema, image: imageResourceSchema },
-      onData: (part) => {
-        if (part.type === "data-event")
-          store.set(ingestEventAtom, { kind: "event", data: part.data });
-        if (part.type === "data-image")
-          store.set(ingestEventAtom, { kind: "image", data: part.data });
-      },
-      onError: () => {
-        if (!manualStop.current && activeRun.current)
-          store.set(finishRunAtom, {
-            runId: activeRun.current,
-            outcome: "failed",
-          });
-      },
-      onFinish: ({ message, isAbort, isError, isDisconnect }) => {
-        if (manualStop.current) return;
-        const runId = message.metadata?.runId ?? activeRun.current;
-        if (!runId || runId !== activeRun.current) return;
-        const failedTool = message.parts.some(
-          (part) =>
-            (part.type === "tool-computer" || part.type === "tool-bash") &&
-            part.state === "output-error",
-        );
-        const hasOperations = message.parts.some(
-          (part) => part.type === "tool-computer" || part.type === "tool-bash",
-        );
-        store.set(finishRunAtom, {
-          runId,
-          outcome:
-            failedTool || isAbort || isError || isDisconnect
-              ? "failed"
-              : "completed",
-        });
-        if (
-          failedTool ||
-          isAbort ||
-          isDisconnect ||
-          (isError && hasOperations)
-        ) {
-          setRecoveryMessage(
-            "The task ended with an uncertain outcome. The affected desktop is being ended; your next task will start a new desktop.",
-          );
-          void desktop.end();
-        }
-      },
-    });
+  const { workspace, sessionId, runtime } = useSessionRuntime();
+  const meta = useSessionMeta(sessionId);
+  const [input, setInput] = useAtom(runtime.draft);
+  const { desktop } = useWorkspaceDesktop();
+  const capacity = useAtomValue(capacityAtom);
+  const { messages, status, clearError } = useChat({ chat: runtime.chat });
+  const [containerRef, endRef] = useScrollToBottom(
+    sessionId,
+    workspace.viewLatest,
+  );
+  const stopping = meta?.phase === "stopping";
   const busy =
+    meta?.phase === "running" ||
     stopping ||
-    submitting ||
-    status === "submitted" ||
-    status === "streaming" ||
     desktop.phase === "preparing" ||
     desktop.phase === "stopping";
-
-  const submit = async (text: string) => {
-    if (
-      !text.trim() ||
-      stopping ||
-      submittingRef.current ||
-      status === "submitted" ||
-      status === "streaming" ||
-      desktop.phase === "stopping"
-    )
-      return;
-    store.set(taskBusyAtom, true);
-    submittingRef.current = true;
-    setSubmitting(true);
-    setStopped(false);
-    setRecoveryMessage(null);
-    clearError();
-    const run = ++attempt.current;
-    const runId = crypto.randomUUID();
-    activeRun.current = runId;
-    store.set(beginRunAtom, { sessionId, runId });
-    try {
-      const connection = await desktop.prepare("task", runId);
-      if (run !== attempt.current) return;
-      setInput((draft) => (draft === text ? "" : draft));
-      const context = store.set(beginOperationAtom, { sessionId, runId });
-      await sendMessage(
-        { text },
-        { body: { token: connection.token, context } },
-      );
-    } catch {
-      store.set(finishRunAtom, { runId, outcome: "failed" });
-      // Desktop failures are displayed by useDesktop; the draft remains available.
-    } finally {
-      store.set(finishRunAtom, { runId, outcome: "completed" });
-      if (run === attempt.current) {
-        submittingRef.current = false;
-        setSubmitting(false);
-        store.set(taskBusyAtom, false);
-      }
-    }
-  };
-
-  const stopTask = async () => {
-    store.set(taskBusyAtom, true);
-    setStopping(true);
-    attempt.current++;
-    submittingRef.current = false;
-    setSubmitting(false);
-    setStopped(true);
-    manualStop.current = true;
-    if (activeRun.current)
-      store.set(finishRunAtom, {
-        runId: activeRun.current,
-        outcome: "cancelled",
-      });
-    activeRun.current = null;
-    try {
-      await stop();
-      await desktop.end();
-    } finally {
-      manualStop.current = false;
-      setStopping(false);
-      store.set(taskBusyAtom, false);
-    }
-  };
-
+  const blocked = !!capacity && capacity.sessionId !== sessionId;
+  const error = meta?.error;
+  const submit = (text: string) => workspace.submit(sessionId, text);
+  const stopTask = () => workspace.stop(sessionId);
   return (
     <section
       aria-label="Chat"
@@ -232,7 +93,7 @@ export function ChatPanel() {
         ))}
         <div ref={endRef} />
       </div>
-      {desktop.error && (
+      {desktop.error && desktop.error !== error && (
         <p
           role="alert"
           className="mx-4 rounded border border-red-200 p-3 text-sm text-red-700"
@@ -245,35 +106,51 @@ export function ChatPanel() {
           role="alert"
           className="mx-4 rounded border border-red-200 p-3 text-sm text-red-700"
         >
-          <p>{error.message}</p>
-          <Button
-            variant="outline"
-            className="mt-2"
-            onClick={() => {
-              clearError();
-              setInput(
-                messages
-                  .filter((message) => message.role === "user")
-                  .at(-1)
-                  ?.parts.filter((part) => part.type === "text")
-                  .map((part) => part.text)
-                  .join("\n") ?? "",
-              );
-            }}
-          >
-            Edit and retry
-          </Button>
+          <p>{error}</p>
+          {!!messages.length && (
+            <Button
+              variant="outline"
+              className="mt-2"
+              onClick={() => {
+                clearError();
+                setInput(
+                  messages
+                    .filter((message) => message.role === "user")
+                    .at(-1)
+                    ?.parts.filter((part) => part.type === "text")
+                    .map((part) => part.text)
+                    .join("\n") ?? "",
+                );
+              }}
+            >
+              Edit and retry
+            </Button>
+          )}
         </div>
       )}
-      {recoveryMessage && (
+      {meta?.notice && (
         <p role="status" className="px-4 text-sm text-amber-700">
-          {recoveryMessage}
+          {meta.notice}
         </p>
       )}
-      {stopped && (
-        <p role="status" className="px-4 text-sm text-amber-700">
-          Task stopped. Completed actions are not undone; remote cleanup may
-          take time.
+      {blocked && (
+        <p
+          role="status"
+          className="mx-4 rounded border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900"
+        >
+          Another session is running. You can read history and edit your draft
+          while it finishes.{" "}
+          {workspace.runtimes.has(capacity.sessionId) ? (
+            <button
+              type="button"
+              className="underline"
+              onClick={() => workspace.select(capacity.sessionId)}
+            >
+              View running session
+            </button>
+          ) : (
+            "Its desktop cleanup is finishing."
+          )}
         </p>
       )}
       <EventDebug />
@@ -288,6 +165,7 @@ export function ChatPanel() {
           input={input}
           handleInputChange={(event) => setInput(event.target.value)}
           busy={busy}
+          blocked={blocked}
           stopping={stopping || desktop.phase === "stopping"}
           stop={() => void stopTask()}
         />
