@@ -1,0 +1,355 @@
+# AI Agent Dashboard Specification
+
+Version: 0.2 · Status: owner-approved product specification; integration validation pending
+
+This document defines the approved product and its acceptance criteria. Approval does not mean that the dashboard or its integrations have been implemented or validated. The current preparation step selects the upstream E2B starting point and creates one local commit containing this specification. Feature implementation, paid integration probes, remote repository creation, pushes, and deployment are separate steps.
+
+## 1. Goal and sources
+
+Extend the existing Computer Use demo into a dashboard where a user can give an agent a task, watch its remote desktop, inspect its actions, and manage separate conversation histories. The required demonstration task is **“What's the weather in Dubai?”**; the product is a general Computer Use dashboard, not a dedicated weather app.
+
+The two supplied assignment documents are the source of assignment requirements. They remain outside the code repository. The section identifiers below allow a reviewer with the originals to trace requirements without depending on paths outside this repository.
+
+| Source ID | Original document and section                                                                                                                           |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T1–T6     | `take-home-assignment.md`, “2026.1 CambioML Frontend Eng Coding Challenge: AI Agent Dashboard”, Requirement items 1–6                                   |
+| TD        | Same document, Deliverables                                                                                                                             |
+| TB        | Same document, Bonus                                                                                                                                    |
+| A1–A7     | `take-home-assigenment-appendix.md`, “2026.1 Appendix: Senior Frontend Engineer AI Agent Dashboard”, numbered sections 1–7; filename spelling preserved |
+| AC        | Appendix, Concurrency & Robustness                                                                                                                      |
+| AN        | Appendix, Notes, including permission to make and document reasonable decisions for ambiguity                                                           |
+
+**Authority:** assignment requirements take priority over implementation defaults in this specification. Owner decisions refine ambiguous behavior. Technical assumptions remain subject to the explicit validation gates in section 9. Generic engineering Skills are references, not additional product requirements.
+
+## 2. Scope and repository baseline
+
+### 2.1 Required scope and agreed priorities
+
+- Preserve real streaming chat, tool execution, and remote desktop functionality while adding the required dashboard features.
+- Support desktop and tablet use. Phone layouts are optional and follow completion of required features.
+- Keep each session's messages, events, desktop, and running task isolated.
+- Allow browsing and switching sessions while work is running. Show a spinner for running sessions and a blue indicator for an unseen completed result.
+- Deliver a reliable single-running-task mode first. Evaluate two concurrently running sessions after the core flow works; retain single-task mode if two-task mode cannot be validated within available resources and time. Multiple stored sessions remain mandatory in either mode.
+- Do not promise task continuation after a browser refresh, tab closure, or browser restart. Recover saved history, not a durable background job.
+- Use English for the specification, authored application code and comments, UI labels, README, commit messages, and PR descriptions.
+
+The single-task fallback is an agreed scope decision, not permission to weaken session isolation or other assignment requirements. The final README must state the actual execution limit. [T1–T6, TB, A1–A7, AC; owner decisions]
+
+### 2.2 Selected baseline and original checkout
+
+| Item                               | Recorded state                                                                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Upstream repository                | <https://github.com/vercel-labs/ai-sdk-computer-use>                                                                                 |
+| Original cloned checkout          | `ed103da5ebe75112850fbba39872206dd3c439de`, the Vercel Sandbox migration; retained on local `main`                                   |
+| Selected E2B starting commit       | `a4eb920261b52986ab6acd2ac6bdc937a5b7d7bd`, the migration's first parent                                                             |
+| Implementation branch             | `feat/agent-dashboard`, created from the E2B starting commit before the first new documentation commit                              |
+| Local remote                       | `upstream` points to the Vercel repository; a private `origin` has not been created or configured                                    |
+| Default push destination           | Local `remote.pushDefault` is `origin`; that destination must be configured to the owner's private repository before any future push |
+| Source changes in this step        | Application source matches the selected E2B baseline; only this specification is included in the documentation commit                |
+
+The assignment describes E2B, while current upstream `main` uses Vercel Sandbox. The implementation branch therefore starts from the last E2B mainline commit, retaining the original `main` as a reference. This selects the source lineage; it does not certify the historical model, dependencies, or live integration. Those remain subject to G1/G2. Preserve the actual development history when making compatibility changes.
+
+Earlier, a separate temporary checkout of the E2B candidate passed dependency installation, build/type/lint checks, and an HTTP homepage check. Those results did not exercise a browser, a real model, or E2B. Its historical Claude 3.7 model has been retired on the official API; it is not a usable default merely because the source builds. See [migration history](https://github.com/vercel-labs/ai-sdk-computer-use/commit/ed103da5ebe75112850fbba39872206dd3c439de) and [model lifecycle documentation](https://platform.claude.com/docs/en/about-claude/model-deprecations).
+
+### 2.3 Out of scope
+
+Durable background execution, cross-tab task coordination, multi-user/cloud-synced history, a new account system, a database, queues, RAG, agent-to-agent collaboration, and a custom remote desktop protocol are not required. Manual browser interaction within the existing desktop viewer must not be silently removed; its observable event coverage is a gate, as specified in section 6.
+
+## 3. Assignment coverage
+
+| ID  | Required outcome                                                                                                                         | Source             | Acceptance       |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ---------------- |
+| R01 | Extend the specified demo and retain working chat, tools, desktop, and applicable lifecycle controls                                     | T1, A6, AN         | AT01, AT08       |
+| R02 | Left chat with inline tool cards and collapsible debug panel; right desktop and selected tool details                                    | T2, A1             | AT02, AT03       |
+| R03 | Horizontally resizable panels usable on desktop and tablet                                                                               | T2, A1             | AT02             |
+| R04 | Tool cards expose type, status, duration, and selection                                                                                  | A2                 | AT03, AT04       |
+| R05 | Screenshot thumbnail/full image; Bash command/output; browser action/available target information                                        | A2                 | AT03             |
+| R06 | Typed event pipeline records every tool call and application-issued VM action, with required fields; resolve manual-input coverage at G3 | T3, A3             | AT04             |
+| R07 | Chronological events, per-action counts, agent status, and inspectable debug store                                                       | T3, A3             | AT04             |
+| R08 | Chat updates do not cause the VNC component to re-render                                                                                 | T6, A4             | AT05             |
+| R09 | TypeScript without application-authored `any`, discriminated unions, and typed boundary data                                             | T5, A5             | AT12             |
+| R10 | Real streaming, correct SDK message/tool handling, lifecycle reporting, and API failure handling                                         | A6                 | AT01, AT04, AT08 |
+| R11 | Create, switch, delete, and list sessions; persist distinct message/event histories to localStorage; new sessions use separate VMs       | T4, A7             | AT06–AT10        |
+| R12 | Correct behavior under overlapping interactions and late responses                                                                       | AC                 | AT07–AT10        |
+| R13 | Private repository, English README, real incremental commits and milestone PRs, deployed app, narrated demonstration                     | TD, AN             | AT13             |
+| R14 | Phone usability, if time permits                                                                                                         | TB, Appendix Bonus | AT14, optional   |
+
+## 4. Interface and user journey
+
+### 4.1 Page regions
+
+```text
+Session navigation | Chat and inline tool cards | Live desktop
+                   | Collapsible debug panel   | Selected tool details
+                            < draggable divider >
+```
+
+The session navigation may collapse to preserve space. The main split is left chat/right desktop. The right side keeps the live desktop mounted while showing selected details below it or in an overlay that preserves the viewer. Only the selected session's desktop needs to be visible; other tasks operate independently of viewer visibility. [T2, A1–A4]
+
+| Region             | Behavior                                                                                                                                                   |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Session navigation | New session, session selection, deletion, running spinner, unseen-result dot, and error indicator                                                          |
+| Chat               | Task input, streamed responses, inline tool cards, and run-specific stop/error controls                                                                    |
+| Tool card          | Actual action, lifecycle status, elapsed/final duration, and type-specific result preview; click selects details and never re-executes an action           |
+| Debug              | Collapsible chronological event list, counts, agent status, and expandable structured payloads; scoped to the selected session                             |
+| Live desktop       | Connection/loading/expired/error states and the current session's live view; `Start desktop` when no desktop is available                                  |
+| Tool details       | Full screenshot with capture time, command and output, or actual coordinates/text/key data; clearly distinguish a historical screenshot from the live view |
+| Splitter           | Pointer and keyboard resizing with sensible minimum widths; collapsing navigation preserves access to controls                                             |
+
+Target verification viewports are 1440×900, 1024×768, and 768×1024. They are test examples, not the only supported sizes. Avoid whole-page horizontal overflow; long command output may scroll within its own region. Controls require accessible names, keyboard focus, and status text in addition to color. Announce major task state changes without announcing every streamed token.
+
+### 4.2 Example flow
+
+1. The user opens session A and sends “What's the weather in Dubai?”.
+2. A's desktop is prepared once. A displays a running spinner, and the model/tool loop starts.
+3. Text and tool cards arrive progressively; the right panel shows A's desktop.
+4. The user selects B. B's history and desktop state are shown, while A's run continues within the same open application tab.
+5. If two-task mode has passed validation, B can start a separate task on its own desktop. Otherwise, B remains browsable and its draft editable while sending is temporarily unavailable.
+6. A completes while B is selected: A's spinner becomes a blue unseen-result indicator. The application does not force navigation to A.
+7. Selecting A presents its latest result and clears the indicator.
+
+## 5. Session, task, and desktop behavior
+
+A **session** is a persistent conversation. A **run** is one submitted task and its model/tool loop. A **desktop** is a temporary E2B resource. Their identifiers are separate; selecting a session never changes another run's identity or destination.
+
+### 5.1 Session creation and desktop preparation
+
+- `New session` creates an empty local session with an independent ID. Use an English default title; derive a title from the first user message without an extra model request.
+- Creating an empty session, selecting history, and inspecting a tool result do not start a VM.
+- Sending a task and clicking `Start desktop` are two entry points into the **same** per-session preparation operation. The first also starts a run after preparation succeeds; the second only prepares the desktop.
+- If a usable desktop exists, reuse it. If preparation is in progress, join it. If none exists, create one. If it is confirmed ended, explain that a new desktop has no previous browser state before starting again.
+- A temporary connection failure is not proof that the desktop ended; check/reconnect rather than creating duplicates blindly.
+- Simultaneous clicks, React development remounts, and slow responses must not attach two desktops to one preparation attempt. Attempt cleanup after cancellation or deletion; if creation succeeds remotely but its result is lost, the validated finite sandbox timeout bounds the resource lifetime. Do not promise instantaneous cleanup after an abrupt disconnect.
+- Preparation failures end loading, retain the user's draft, and provide explicit retry. Never send a model request with an unavailable desktop.
+- Follow-up tasks reuse the session's valid desktop. Task completion does not immediately destroy it; show expiry accurately and release resources through deletion, explicit lifecycle actions, or timeout. Record the validated timeout policy at G2.
+- Running-task capacity and live-desktop quota are different limits. If retained desktops exhaust the quota, explain the failed preparation and let the user end an idle desktop or wait for expiry before retrying. Never silently terminate another session's running desktop to make room.
+
+This is a deliberate timing interpretation of the assignment's “a new VM starts each session”; sessions never share a desktop. [A7, AC; owner decision]
+
+### 5.2 Execution capacity and navigation
+
+- Each session may run at most one task at a time. During its run, retain an editable draft, disable additional sends for that session, and expose Stop.
+- One-task mode is the required fallback. While A is running, B remains selectable, readable, and editable; its disabled send control explains that another session is running and provides navigation to that session.
+- Two-task mode is conditional on G5. A and B have separate requests, event streams, cancellation controls, and desktops. A third run receives an explicit capacity message; no implicit queue is required.
+- Reserve capacity before asynchronous preparation, prevent duplicate submission, and release it after completion/failure/confirmed stop handling. If remote cancellation remains uncertain, do not report the desktop as safe for a conflicting new run.
+- Selecting another session changes the visible content, not the lifetime of an active run controller. All callbacks carry their original session/run association.
+- Choose and document the supported limit after validation. Do not start two tasks and silently discard one when a service limit is reached. Handle the failed request explicitly.
+
+### 5.3 Sidebar indicators
+
+- Show a spinner through desktop preparation, model processing, and tool execution; it represents the whole run, not an individual tool call.
+- When a run completes while its result is not being viewed, replace the spinner with a blue indicator and an accessible `New result` label.
+- Clear the indicator when that session is selected and its latest result is presented in a visible application tab. A result already being viewed needs no unseen-result dot.
+- Failure uses an error indicator with an explanation; stopped/interrupted runs are not presented as successful completions.
+- Store the unseen-result state with session metadata so successfully saved unread results remain discoverable after refresh.
+
+### 5.4 Stop, delete, and retry
+
+| Action or condition                            | Required behavior                                                                                                                                                                                                                   |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stop A                                         | Enter `stopping`; prevent new model steps and cancel supported requests/operations. Preserve completed events and partial output. Cancellation does not undo clicks or commands already executed.                                   |
+| In-flight remote operation has unknown outcome | Report uncertainty, terminate the affected desktop if needed to prevent conflicting work, and require a new usable desktop before another run; do not mark the operation successful or leave it permanently pending.                |
+| Delete idle/history session                    | Confirm the deletion, remove its history and unreferenced screenshot resources, save the change, and select another session or the empty state. A failed save must say the deletion is not persisted and may reappear after reload. |
+| Delete running session                         | Explain `Stop and delete`; stop its continuation, remove the session, and attempt resource cleanup. Ignore late callbacks so they cannot recreate deleted state. Cleanup failure must remain visible outside the removed session.   |
+| API or tool failure                            | Preserve useful output, identify the failing stage, and provide explicit retry or a new task. An SDK result containing an error is not a successful action.                                                                         |
+| Retry                                          | Create a new run/attempt identity. Keep previous evidence. Do not automatically replay side-effecting clicks, typing, or Bash commands after uncertain failures.                                                                    |
+
+Stopping or deleting A must not stop, clear, or reassign B. Controls operate on the identified run, not whichever session happens to be selected when a response arrives. [A2, A6, A7, AC; implementation defaults]
+
+### 5.5 Refresh and reopening
+
+Restore the last successfully saved histories and indicators. Previously nonterminal runs become `interrupted`, with an explanation that this application does not resume tasks after reload. Pending events without a known result become terminal errors with an interruption reason and unknown duration where necessary; preserve actual completed results.
+
+Persisted sandbox IDs or URLs do not prove that a desktop remains alive. Treat the previous live connection as unavailable until checked; never auto-resume old tool steps or present old screenshots as a restored live desktop. Starting again uses an explicitly prepared desktop and informs the model that previous screenshots/browser state describe an earlier environment when applicable.
+
+Page-exit cleanup is best effort. E2B timeouts bound abandoned resources; closing the tab does not guarantee instant cancellation of every in-flight remote action. [A6, A7; owner decision]
+
+## 6. Event contract and derived state
+
+### 6.1 Event identity and fields
+
+Use a TypeScript discriminated union for action-specific payloads, including screenshot, click, type, key, scroll, Bash, and desktop lifecycle operations supported by the selected integration. Validate external data before it enters the store; do not conceal unknown input with `any` or unchecked type assertions. [T3, T5, A3, A5]
+
+| Field                              | Meaning                                                                                                                        |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                               | Stable unique event identity; lifecycle updates retain it                                                                      |
+| `sessionId`, `runId`               | Owning session and task; `runId` may be null for an explicit desktop preparation without a task                                |
+| `sandboxId`                        | Actual desktop identity when available; null before creation succeeds                                                          |
+| `toolCallId`, `parentEventId`      | Correlation to the SDK tool call and, for internal operations, the parent event                                                |
+| `source`, `type`                   | Tool invocation or VM operation, and the discriminant identifying its action-specific payload                                  |
+| `timestamp`, `sequence`            | Event creation time as Unix milliseconds plus a stable ordering value; order within a session, not by arrival of React updates |
+| `payload`                          | Typed arguments and available results; include screenshot references, command/output, or actual action targets as appropriate  |
+| `status`                           | Assignment-facing `pending`, `complete`, or `error`                                                                            |
+| `phase`                            | `initiated`, `executing`, `completed`, or `failed`; both early phases map to `pending`                                         |
+| `startedAt`, `endedAt`, `duration` | Actual execution timing when known; duration is milliseconds and null until measured, or if the outcome/timing is unknown      |
+| `error`                            | Structured failure reason when relevant, including API/tool failure, cancellation, or interruption                             |
+
+Measure execution duration around the operation on the executing side. A separate live elapsed label may use an estimated clock while pending; it is not the final duration. Do not infer execution time from the client's stream reception delay. For failed starts with no execution, display an unavailable duration rather than a fabricated zero.
+
+### 6.2 Coverage and counting
+
+Record every tool invocation and every application-issued VM operation, including relevant creation, connection/stream setup, termination, screenshots, mouse/keyboard actions, and commands. A tool may produce several internal operations: link child operations to the tool event instead of confusing them with additional model requests. The G3 coverage check must identify missing instrumentation rather than silently exclude unobservable actions.
+
+The primary action counters count distinct top-level tool attempts by action, including failed attempts. Updating a pending event to complete does not increment its counter. Debug additionally exposes VM operation counts and parent/child relationships. For example, a click tool followed internally by a screenshot is one click tool attempt, with a click operation and screenshot operation beneath it; the counters are labeled so the automatic screenshot is not presented as an extra model-requested screenshot.
+
+Manual input through the existing VNC viewer is a separate observability question. Inspect what the selected viewer/SDK exposes at G3. Preserve its existing interaction capability, record available manual actions with their true source, and explicitly resolve any gap against the assignment's “every VM action” wording before declaring coverage complete. Do not manufacture events by interpreting screen changes. Show coordinates, text, keys, or selectors only when actually supplied by the execution path. [A2, A3, AN]
+
+### 6.3 Lifecycle and consistency
+
+- Emit initiation and execution updates before waiting for the result; a completed result alone cannot provide a truthful live timeline.
+- Upsert by event identity and accept only forward lifecycle transitions. Duplicate delivery cannot create extra cards/counts; late pending updates cannot overwrite terminal results.
+- Terminal tool failures remain errors even when transported in a successful HTTP response. Stop/interruption settles unresolved events with an explicit reason; preserve already completed events.
+- Route updates to the recorded session/run. Deleted sessions reject late updates, including delayed persistence writes. Once deletion is successfully saved, stale callbacks cannot restore it in memory or storage. Handle failed deletion saves as specified in section 8.
+- Cards, details, counts, and debug read the same normalized event records. Counts and agent status are derived rather than independently incremented in several components.
+
+Agent status is `executing` while a tool operation runs, `thinking` while an active task waits for model processing without a running tool, and `idle` after completion, stop, or failure. Desktop preparation has its own visible state. `Thinking` is a processing indicator, not a claim to expose the model's private reasoning. Run success/error/interruption is displayed separately from this three-state agent indicator. [A3, A6]
+
+## 7. Architecture and technology choices
+
+### 7.1 Request and display paths
+
+```mermaid
+flowchart LR
+  UI[React dashboard] -->|Task and session context| API[Next.js server endpoint]
+  API -->|Messages and tool definitions| Proxy[Anthropic-compatible forwarding service]
+  Proxy --> Model[Claude model]
+  Model -->|Text or requested tool action| Proxy
+  Proxy --> API
+  API -->|Execute tool| E2B[E2B desktop]
+  E2B -->|Screenshot or action result| API
+  API -->|Streaming text and events| UI
+  E2B -->|Independent desktop stream| VNC[VNC viewer in the page]
+  UI -->|Saved histories| Storage[Browser localStorage]
+```
+
+The Next.js server is the backend: it calls the model provider, executes tools using E2B, and streams results to the page. A separate backend service or database is unnecessary for this scope. The live desktop stream is independent of React chat updates; a model response does not itself operate the browser until the server executes the requested tool.
+
+Server endpoints validate request shape and the association between the session, run, and desktop. Do not trust an arbitrary submitted sandbox ID as authority to operate or terminate it. Choose a minimal server-validated resource association suitable for the selected deployment; this does not require a new user account product. API keys stay in server environment configuration, never browser storage, client bundles, debug payloads, committed files, or screenshots in documentation. Viewer connection credentials are transient and excluded from persisted/debug exports.
+
+Use finite model-step, request-time, and sandbox-lifetime limits. The exact settings must be recorded after checking the selected SDK and deployment at G1/G2; a duration limit ends with an explicit state and usable recovery controls. Preserve the upstream tool safety constraints when adapting the integration.
+
+### 7.2 Stack responsibilities
+
+| Layer                  | Proposed choice and purpose                                                                                                                                                        |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Application            | Next.js App Router, React, and TypeScript, building on the upstream structure; select a supported, compatible dependency set at G1                                                 |
+| Model and tool loop    | AI SDK chat runtime, server streaming, and Anthropic provider; adapt to the actually installed major version and Computer Use tool protocol                                        |
+| Remote computer        | E2B Desktop SDK and the existing compatible VNC viewer, subject to G2                                                                                                              |
+| UI state               | Jotai for session metadata, normalized events, selected tool/session, and derived state; use narrow subscriptions                                                                  |
+| Chat state             | The SDK runtime owns live messages for each session; persistence snapshots it rather than maintaining a second independently edited message store                                  |
+| Conventional API state | TanStack Query only if a concrete non-streaming query/mutation benefits from caching or request state; it does not replace the chat stream or create desktops on automatic refetch |
+| Layout and styling     | Existing Tailwind CSS, shadcn/ui primitives, and resizable panels where compatible; no framework replacement for styling alone                                                     |
+| Persistence            | A versioned localStorage snapshot and shared screenshot references, as defined in section 8                                                                                        |
+
+Jotai follows the owner's preference and helps separate high-frequency event changes from the viewer. TanStack Query is optional, not a dependency to add merely because the app makes requests. Its automatic query behaviors must not accidentally repeat resource creation. See [Jotai subscriptions](https://jotai.org/docs/core/use-atom) and [TanStack Query defaults](https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults).
+
+### 7.3 VNC rendering boundary
+
+React 19 does not by itself enable React Compiler. Neither inspected upstream baseline configures it. At G1, inspect the actual compiler configuration and compatible versions. Use a compiler-supported build if the selected stack makes that a suitable minimal change; otherwise use a measured `React.memo` boundary where necessary. The requirement is demonstrated rendering isolation, not the presence or absence of a particular API. See [React Compiler installation](https://react.dev/learn/react-compiler/installation) and [Next.js compiler configuration](https://nextjs.org/docs/app/api-reference/config/next-config-js/reactCompiler).
+
+`DesktopViewer` receives stable connection props and does not subscribe to chat messages or the event store. Selecting a different desktop or changing its connection state may legitimately update it. After connection settles, streaming text, updating a tool card, opening debug, and selecting screenshot details must not trigger unrelated viewer renders or reconnect it. Showing a screenshot must preserve the live viewer's mounted connection. Verify with React Profiler or temporary render instrumentation, separating development mount checks from subsequent chat updates. [T6, A4]
+
+## 8. Persistence and recovery
+
+Persist a versioned snapshot containing sessions, messages, events, selected-session metadata, unseen-result state, and screenshot resources needed by saved history. Store each screenshot once and reference it from messages/events; adapt those references back into the selected SDK's message format only at the boundary that needs actual image content. Preserve the image quality required for inspecting the captured screen. Expiring image URLs alone do not preserve screenshot history. [T4, A2, A7; approved storage design]
+
+Coalesce stream-driven writes so localStorage does not block the main thread for every token. Save promptly at meaningful boundaries such as tool completion, run completion, session changes, and deletion; document the batching interval during implementation. Reload restores the latest successful save, which may omit the newest unsaved streaming fragment.
+
+Use an atomic canonical snapshot write rather than replacing several independently updated history fragments. If serialization or storage fails, retain the previous valid saved snapshot and current in-memory state. Display a persistent `Changes are not saved` explanation with retry and an explicit way to delete selected history. Do not silently discard screenshots, truncate results, evict unrelated sessions, or claim persistence succeeded. Release unreferenced image resources after explicit deletion. Validate representative screenshot-heavy histories at G4; localStorage capacity is limited and must not be described as unlimited.
+
+This failure rule also applies to deletion: if saving the deletion fails, the old snapshot may still contain that session. State that the deletion has not been saved and can reappear on reload; offer retry without presenting permanent removal as successful. Keep late task callbacks rejected in the current page regardless of the save outcome.
+
+Hydrate storage on the client without an SSR mismatch. Validate the stored schema/version. Malformed or unsupported data produces a visible recovery choice without automatically overwriting the original stored value. Restore interrupted-run state according to section 5.5; do not restore abort controllers, live requests, secret connection URLs, or a false promise of a running desktop. No cross-tab consistency guarantee is required.
+
+## 9. Technical validation gates
+
+These are outstanding integration checks, not reasons to postpone defining product behavior. None has passed a real model/E2B test in this step. Record actual versions, outcomes, and any resulting spec amendment before claiming the corresponding feature works.
+
+| Gate                               | Evidence required                                                                                                                                                                                                                                                                                                                                | Decision if unsuccessful                                                                                                                                                                                        |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| G1: Baseline and provider protocol | The E2B source lineage is selected in section 2.2. Record a supported Node LTS/package manager and resolved Next.js/React/AI SDK/provider/E2B versions. Verify a supported model, the explicit forwarding configuration, headers, streaming tool arguments, and image tool results. Run relevant type/build checks after changes. | Make the smallest coherent compatibility update, including a supported SDK migration if necessary. Do not silently substitute Vercel Sandbox or claim a text-only API test proves Computer Use.                 |
+| G2: Real desktop loop              | Create a desktop, connect its viewer, obtain a screenshot, perform a harmless action, return the result to the model, and clean up. Confirm separate session resources, live-desktop quota, expiry/reconnect behavior, cancellation behavior, and deployment/request limits.                                                                     | Resolve the integration before building the full dashboard; report a precise blocked capability instead of using mock success as acceptance.                                                                    |
+| G3: Event coverage                 | Compare real tool invocations and underlying VM actions with records, lifecycle timing, parent/child links, and counters. Investigate manual VNC input visibility.                                                                                                                                                                               | Instrument missing application-issued operations. Resolve any remaining manual-input coverage ambiguity explicitly against A3/AN; a known gap cannot be relabeled complete without a documented scope decision. |
+| G4: Saved screenshots              | Run the representative weather flow and additional history through save/refresh, inspect full screenshots, and deliberately simulate quota/corruption failures.                                                                                                                                                                                  | Reduce duplicate representation first. If required histories still cannot fit, explain the measured limit and seek a specific storage decision; do not silently replace the required localStorage behavior.     |
+| G5: Optional two-task capacity     | Run A and B with separate desktops, streams, events, and stop controls; verify provider/E2B limits, late results, and stopping/deleting A while B continues.                                                                                                                                                                                     | Ship the explicitly supported single-task mode. Do not add queues or microservices merely to obtain this optional capacity.                                                                                     |
+
+### 9.1 Forwarding service probe
+
+The owner selected the assignment's Anthropic-compatible forwarding service. Public documentation and the logged-in console investigation indicate that current group names differ from the old assignment instructions: `cc` is restricted to Claude Code, while `claude-officially` is a candidate for third-party API use. This is an eligibility finding, not proof of Computer Use support. Confirm the actual selected token group and API base URL when credentials are prepared. References: [group documentation](https://docs.packyapi.ai/docs/token/2-group.html), [service FAQ](https://docs.packyapi.ai/docs/faq/CC.html), and [model listing](https://www.packyapi.ai/pricing).
+
+**Explicit server-side provider configuration is required.** The inspected `@ai-sdk/anthropic` 1.1.15 default provider reads `ANTHROPIC_API_KEY` but uses `https://api.anthropic.com/v1`; changing the key does not change the destination. Construct a custom provider with `createAnthropic`, explicitly passing the server-side key and the application-defined `ANTHROPIC_BASE_URL`. The SDK does not automatically read that URL variable. Validate missing or malformed configuration before contacting the model; do not silently send a forwarding-service key to the official Anthropic endpoint. Keep this address in trusted server configuration rather than accepting a provider URL from a chat request. See [AI SDK 4 provider configuration](https://v4.ai-sdk.dev/providers/ai-sdk-providers/anthropic).
+
+For the inspected provider, the expected PackyAPI configuration is `ANTHROPIC_BASE_URL=https://cf.api.fan/v1`, producing a Messages request to `https://cf.api.fan/v1/messages`. This is derived from PackyAPI's documented host and the SDK's `/messages` suffix, and still requires G1 validation with the actual token group. Do not supply the complete `/v1/messages` URL as `baseURL`, or copy a different client's host-only configuration. Recheck URL construction if the SDK/provider version changes. References: [PackyAPI service endpoint](https://docs.packyapi.ai/docs/register/) and [its separate Claude Code configuration](https://docs.packyapi.ai/docs/cli/2-claude.html).
+
+`claude-sonnet-4-6` with the corresponding supported Computer Use tool version is a candidate, not a verified integration. Match the model, tool schema, required beta headers, and provider implementation; do not mix examples from different SDK/tool generations. References: [Computer Use tool versions](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool#earlier-tool-versions), [streamed tool arguments](https://platform.claude.com/docs/en/build-with-claude/streaming#input-json-delta), and [AI SDK Anthropic provider](https://ai-sdk.dev/providers/ai-sdk-providers/anthropic).
+
+After credentials and paid validation are explicitly authorized, use a bounded two-request protocol probe before a full task: first request a harmless screenshot tool call and verify its streamed structured arguments; then return a controlled test image correlated to that call and verify that the model correctly identifies a known visual marker not disclosed in the prompt. Set a small output budget and prevent an uncontrolled loop. This establishes compatibility only for the tested token group, model, endpoint, tool version, and streamed exchange. A separate real E2B test is still required at G2. Do not wait for a supplier response when direct documentation and this minimal probe can establish the behavior.
+
+### 9.2 Environment contract and preparation status
+
+The implementation must document these server-side settings in `.env.example` and the README without real credentials. Local Next.js configuration may live in the ignored `.env`; deployment needs equivalent server environment settings. Standalone verification scripts must explicitly load the intended file rather than assuming Next.js has initialized their environment. Preserve the owner's existing `.env` and avoid exposing values in logs or reports.
+
+| Setting | Role in the E2B implementation |
+| --- | --- |
+| `E2B_API_KEY` | Authorizes E2B desktop creation and operations; actual access and available quota require G2 validation |
+| `ANTHROPIC_API_KEY` | Forwarding-service token from the selected group; actual model/tool access requires G1 validation |
+| `ANTHROPIC_BASE_URL` | Application-defined provider URL, explicitly consumed by the custom provider; use the expected address in section 9.1 for the initial PackyAPI probe |
+| `ANTHROPIC_MODEL` | Application-defined model ID, explicitly read by the server; G1 establishes the compatible model/tool/provider combination before accepting it as the default |
+| `SANDBOX_SNAPSHOT_ID` | Used by the Vercel Sandbox checkout, not by the selected E2B baseline; an existing value may remain locally but does not configure E2B |
+
+At preparation inspection, `.env` contained nonempty E2B, Anthropic, and snapshot settings; the application-defined base URL and model settings were absent. Only presence was checked, not credential validity or credit. `.env` was ignored and untracked. The selected E2B route still needs the explicit provider change described above; adding environment variables alone is insufficient.
+
+The existing installation was made for the Vercel checkout: Next.js 15.2.6, React 19.2.1, AI SDK 4.1.54, Anthropic provider 1.1.15, and Vercel Sandbox 1.7.1 were present; E2B Desktop was absent. Selecting an E2B Git branch does not replace `node_modules`. Reinstall against the chosen dependency/lockfile set during M0 and record any necessary compatibility updates. The inspected shell used Node 23.5.0 and pnpm 9.15.1. Node 23 is end-of-life; select a current patch of a supported Node LTS compatible with the final SDK and deployment, rather than treating that shell version as the project requirement. See the [Node.js release schedule](https://github.com/nodejs/Release#release-schedule).
+
+These preparations are sufficient to begin M0, not to claim that the whole application runs. No live API, tool-image exchange, E2B action, or credit check has passed yet. Delivery details such as the private `origin`, author's full name, deployment environment, collaborator invitations, and video remain later milestones rather than prerequisites for this local specification commit.
+
+## 10. Acceptance plan
+
+Use deterministic checks for state transitions and real integration checks for provider, desktop, and viewer behavior. Mocked responses may test error handling but cannot satisfy live integration acceptance. Record the checks actually run and the supported execution limit. [T1–T6, A1–A7, AC, TD]
+
+| ID   | Scenario and pass condition                                                                                                                                                                                                                                                                                                          |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| AT01 | Submit the Dubai weather task using real credentials and E2B. Observe streaming text, actual tool operations, the live desktop, and a final answer grounded in the obtained results; static cards or a mocked weather response do not pass.                                                                                          |
+| AT02 | At the section 4 viewports, resize the main split using pointer and keyboard; use chat, session controls, desktop, selected details, and collapsible debug without page overflow or inaccessible controls.                                                                                                                           |
+| AT03 | Inspect pending, completed, and failed cards with type/status/duration. Screenshot cards show a thumbnail and selectable full capture; Bash shows command/output; browser actions show true available targets. Selection never repeats the action or disconnects VNC.                                                                |
+| AT04 | Reconcile the real execution with every required event field, forward lifecycle updates, timestamps/durations, chronological order, parent/child links, action counts, and agent status. Duplicate updates do not change counts; G3 coverage is resolved.                                                                            |
+| AT05 | After the viewer settles, stream chat and tool updates, expand debug, and select a capture. Profiler/render evidence shows no chat-induced viewer renders or reconnects; the remote screen still updates. Session/connection changes are measured separately.                                                                        |
+| AT06 | Create A and B; empty creation/history selection starts no VM. Send and `Start desktop` share preparation without duplicate desktops. Actual tasks have different session/desktop identities, and follow-ups reuse a valid desktop.                                                                                                  |
+| AT07 | Start A, select B, browse its history and edit a draft. A continues and receives only its own updates. Completion creates A's unseen-result dot without navigation; selecting A clears it. In single-task mode B cannot submit until capacity is available.                                                                          |
+| AT08 | Exercise model/API failure, tool failure, desktop startup/expiry, a time limit, and Stop. Preserve useful history, show the correct stage/outcome, prevent duplicate or uncertain replay, release safe execution capacity, and keep recovery controls usable.                                                                        |
+| AT09 | Delete an idle session and a running A; deliver a late event and a delayed save callback. Neither memory nor reload resurrects a successfully saved deletion. A failed deletion save explicitly warns that the session may return after reload. Cleanup failure remains visible and B is unchanged.                                  |
+| AT10 | Save and refresh completed history, screenshots, events, and unread indicators. Refresh during a task restores `interrupted`, not running. Quota failure keeps the prior snapshot and warns of unsaved changes; malformed storage offers recovery without silent overwrite.                                                          |
+| AT11 | If advertising two-task mode, start A and B simultaneously, inspect each view, then stop/delete A. B continues on its own desktop with its own results. Reject a third run clearly. If this fails, document single-task mode and pass AT07 instead.                                                                                  |
+| AT12 | Run the selected stack's type, lint, and production build checks. Review application source, including inherited code that remains in the submission, for `any`, untyped boundary data, and unjustified suppression/casts. Event payloads narrow through discriminants; third-party declaration files are outside this source audit. |
+| AT13 | Complete the private repository and delivery checklist in section 11: author line, intended collaborators, genuine incremental commits and milestone PRs, reproducible English README, working deployment, and a five-minute video with sound demonstrating the required flow.                                                       |
+| AT14 | Optional: verify a practical phone layout and touch controls after required checks pass; document the tested phone behavior.                                                                                                                                                                                                         |
+
+## 11. Implementation sequence and delivery
+
+### 11.1 Milestones
+
+The owner has reviewed and approved the product specification. The current preparation step records the selected E2B baseline and this specification in a local documentation commit. Resolve the remaining runtime, provider, and resource checks at M0 before expanding the dashboard.
+
+| Milestone                 | Completion criterion                                                                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Preparation               | Preserve the reviewed spec, select the E2B starting commit, and make the authorized local spec commit. Prepare the private repository and remaining environment separately within their authorized scope. |
+| M0: Working integration   | G1/G2 pass for one real task. Record versions, necessary compatibility changes, and the retained upstream behavior.                                                                         |
+| M1: Event flow            | One real action flows from server initiation/result into a typed store, card, details, and debug. Expand to all required actions and satisfy G3; carry session/run identity from the start. |
+| M2: Dashboard             | Finish the resizable desktop/tablet layout, useful tool displays, debug, and measured VNC render isolation.                                                                                 |
+| M3: Sessions and recovery | Create/switch/delete, isolated task ownership, localStorage, interruption/error behavior, and G4 pass. Validate G5 only after reliable single-task behavior.                                |
+| M4: Delivery              | Complete requirement-based acceptance, README, authorized repository/PR/deployment steps, and the narrated demonstration. Phone support follows only if time remains.                       |
+
+During authorized development, make small commits in real working order, each with one coherent purpose. Use English `type(scope): summary` titles, such as `feat(events): capture tool lifecycle` or `fix(sessions): ignore results after deletion`. Review the diff, stage only intended files, and run checks appropriate to that change. Organize PRs by reviewable milestones; do not fabricate incremental history at the end. This preparation step authorizes staging and committing `docs/spec.md` only, with no push. Keep local credentials and unrelated template changes out of that commit. [TD, AN; owner instruction]
+
+### 11.2 Final submission
+
+- Create an independent **private** GitHub repository for the submission, retain upstream history and attribution, and configure it as `origin`; `upstream` remains the source reference. Repository creation and pushes occur only within the later authorized scope.
+- The English README begins with `Author: [Your Full Name]`, using the owner's supplied name. Include setup, environment variable names without values, baseline/resolved versions, architecture, product decisions, actual concurrency/refresh limits, verification evidence, and known limitations.
+- Grant the assignment's requested collaborators access: `lingjiekong`, `ghamry03`, `goldmermaid`, and `EnergentAI`. Record this requirement without sending invitations in this step.
+- Provide a deployed working app. Validate its real streaming/tool path and actual environment limits, rather than assuming a successful local build proves deployment readiness.
+- Record a five-minute video **with sound** showing the split/resizing/debug features, `What's the weather in Dubai?`, session listing/switching/creation, and key code and decisions.
+- Keep confidential original assignment documents and secrets out of public destinations. Retain the supplied originals in the parent workspace.
+
+The assignment states a 24-hour deadline and an expected 2–4 hours of effort. The owner's actual start time and remaining time are not known; no schedule is inferred from this document's date. Prioritize required integration and architecture, then completeness and delivery, before optional concurrency or phone support. [TD, TB, assignment Timeframe and Evaluation Focus]
+
+Repository-local Skills can document relevant, reviewed development guidance with provenance when that work is authorized. They are supporting material, not a substitute for working features, validation evidence, or a clear README. The current step does not install additional Skills or introduce commit automation.
