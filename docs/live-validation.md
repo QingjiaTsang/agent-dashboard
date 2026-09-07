@@ -1,8 +1,8 @@
 # Live validation notes
 
-Date: 2026-09-07. The owner authorized bounded tests using the existing PackyAPI and E2B credits and requested visible testing at `http://localhost:3000/` in the Codex browser. This is a local development environment; deployment remains untested.
+Date: 2026-09-07. These chronological records distinguish local, provider-only, and hosted validation. Earlier failures and interim limits remain recorded under their original headings.
 
-**Latest outcome:** AT01 passed in a complete visible weather run using `https://slb-v1.api.fan/v1`, Sonnet 4.6, and the existing native computer tool. The owner also authorized changing models if needed; no model change was necessary for this successful run. The earlier protocol rejection recovered on the original endpoint too, so an endpoint change is not proven to have fixed its internal cause. The chronological records below preserve both failures and successes. Subsequent session/Bash/recovery checks and the capacity fixture also passed; the final sections distinguish those results from remaining delivery work.
+**Latest investigation:** a recurrent production HTTP 400 was reproduced as an output-limit mismatch: the installed provider defaults to 128,000 output tokens, while the tested forwarding route accepts at most 64,000. The chat route now explicitly limits each model step to 4,096 output tokens. The offline regression and bounded provider image round trip pass; production verification of this fix is recorded in the final section when completed.
 
 ## Environment and budget
 
@@ -157,3 +157,19 @@ Commit `ce00cd4` deployed successfully. A fresh production session submitted exa
 Reviewing the real event trace also corrected the standard tool description: mouse/keyboard/scroll/wait return completion text, and a separate screenshot observes their visual result. Execution code and result shapes were already correct. This clarification does not claim automatic captures that the event store did not record. No dependencies, token group, model setting, or owner credential file changed.
 
 Engineering delivery is now supported by the recorded local and hosted evidence. The original native forwarding declaration remains unreliable; the standard-tool adapter is the verified path. Less-used actions and adversarial races retain deterministic coverage, concurrent task execution remains disabled, and closing the browser does not promise durable execution. Collaborator invitations and the narrated video remain owner-managed submission work.
+
+
+## Recurrent HTTP 400: explicit per-step output limit
+
+After responsive delivery, the owner reported the generic model error again and confirmed sufficient credit. Production logs on `eb268bd` showed repeated `AI_APICallError` responses with status 400 while desktop preparation succeeded. Logs contain error name/status only; they do not establish the response body of each historical request.
+
+A bounded comparison on the same configured SLB endpoint, model, key, and standard-computer/native-Bash definitions established a concrete cause:
+
+- A single forced screenshot request with a 192-token output cap succeeded (1,500 input / 33 output tokens), without executing a desktop action.
+- Removing only that cap sent `max_tokens: 128000` and failed. The returned Bedrock validation error stated `max_tokens: 128000 > 64000`, the maximum allowed for the selected Sonnet 4.6 route. This was a request-parameter rejection, not evidence of insufficient credit.
+- Installed `@ai-sdk/anthropic` 4.0.49 selects a 128,000-token default for Sonnet 4.6. The application previously inherited it. [AI SDK streamText documentation](https://ai-sdk.dev/docs/reference/ai-sdk-core/stream-text) defines `maxOutputTokens` and applies the top-level setting to subsequent steps unless overridden.
+- A two-request provider check with 4,096 tokens per step passed: the model requested a screenshot, then correctly identified a generated PNG's undisclosed `ORBIT 304` label and blue background. The calls used 1,500/33 and 2,519/43 input/output tokens. This probe used a generated image, not a real E2B desktop.
+
+The route now sets `maxOutputTokens: 4096` for every model step. A response ending because of that limit preserves partial output and emits an explicit recoverable error. Model, tools, service endpoint, keys, retries, and existing task/desktop time limits are unchanged.
+
+The new route regression runs the actual Anthropic request serializer against an HTTP fixture that rejects output limits above 64,000. Before the fix it reproduced the owner's exact generic error; afterward both the first request and the screenshot-result request send 4,096 and complete. A separate regression verifies that truncated output is not marked as successful. All 35 chat/provider tests, TypeScript, and ESLint pass. Provider probes made four requests total, three successful and one rejected; actual billing was not inspected. No E2B desktop was created for those probes.

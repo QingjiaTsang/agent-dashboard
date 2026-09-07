@@ -108,6 +108,8 @@ export async function POST(request: Request) {
                   .at(-1)
                   ?.content.some((part) => part.type === "tool-error") ?? false,
             ],
+            // Forwarding routes can enforce lower limits than the SDK default.
+            maxOutputTokens: 4096,
             maxRetries: 0,
             timeout: 280_000,
             abortSignal: request.signal,
@@ -161,6 +163,12 @@ export async function POST(request: Request) {
                       type: "error",
                       errorText:
                         "The task reached its 30-step limit. Partial results are preserved; start a new task to continue.",
+                    });
+                  if (chunk.type === "finish" && chunk.finishReason === "length")
+                    controller.enqueue({
+                      type: "error",
+                      errorText:
+                        "The model reached its response length limit. Partial results are preserved; start a new task with a smaller request.",
                     });
                   controller.enqueue(chunk);
                 },
