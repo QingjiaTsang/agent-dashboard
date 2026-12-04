@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
-import { simulateReadableStream } from "ai";
+import { APICallError, simulateReadableStream } from "ai";
 import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import { z } from "zod";
 import { eventUpdateSchema, type EventUpdate } from "@/lib/events/schema";
@@ -113,6 +113,37 @@ describe("actual SDK streaming with simulated model and desktop", () => {
     );
     expect(mocks.screenshot).toHaveBeenCalledTimes(1);
   });
+  it("shares one connection across computer and Bash steps, but not across requests", async () => {
+    mocks.screenshot.mockResolvedValue(new Uint8Array([1, 2, 3]));
+    mocks.command.mockResolvedValue({ stdout: "ok", stderr: "", exitCode: 0 });
+    for (let run = 1; run <= 2; run++) {
+      model(
+        toolParts("computer", { action: "screenshot" }),
+        toolParts("bash", { command: "echo ok" }),
+        textParts,
+      );
+      const stream = await (await POST(request())).text();
+      expect(stream).toContain('"delta":"complete."');
+      expect(mocks.connect).toHaveBeenCalledTimes(run);
+      expect(mocks.command).toHaveBeenCalledTimes(run);
+    }
+  });
+  it("rejects a later action after the connected desktop lease expires", async () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    mocks.screenshot.mockImplementation(async () => {
+      clock.mockReturnValue(now + 300_001);
+      return new Uint8Array([1, 2, 3]);
+    });
+    model(
+      toolParts("computer", { action: "screenshot" }),
+      toolParts("bash", { command: "echo too late" }),
+    );
+    const stream = await (await POST(request())).text();
+    expect(stream).toContain('"type":"tool-output-error"');
+    expect(mocks.connect).toHaveBeenCalledTimes(1);
+    expect(mocks.command).not.toHaveBeenCalled();
+  });
   it("emits a failed screenshot and stops the loop without replaying it", async () => {
     mocks.screenshot.mockRejectedValue(new Error("private service detail"));
     const provider = model(toolParts("computer", { action: "screenshot" }));
@@ -155,6 +186,33 @@ describe("actual SDK streaming with simulated model and desktop", () => {
     const stream = await (await POST(request())).text();
     expect(stream).toContain("The model request failed");
     expect(stream).not.toContain("secret-provider-response");
+  });
+  it("identifies a rejected computer protocol without exposing provider credentials or response bodies", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.model.mockReturnValue(
+      new MockLanguageModelV4({
+        doStream: async () => {
+          throw new APICallError({
+            message: "Bad Request",
+            url: "https://provider.example/v1/messages",
+            statusCode: 400,
+            requestBodyValues: { privateValue: "secret-request" },
+            responseHeaders: { "set-cookie": "secret-cookie" },
+            responseBody:
+              "tools.0: Input tag 'computer_20251124' does not match any of the expected tags. secret-response",
+          });
+        },
+      }),
+    );
+    const stream = await (await POST(request())).text();
+    expect(stream).toContain("The model service rejected the configured tools");
+    expect(stream).not.toContain("secret-");
+    expect(log).toHaveBeenCalledWith("Model request failed", {
+      name: "AI_APICallError",
+      status: 400,
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toContain("secret-");
+    expect(mocks.connect).not.toHaveBeenCalled();
   });
   it("rejects malformed messages before a model call", async () => {
     const provider = model(textParts);

@@ -306,7 +306,7 @@ export class Workspace {
       if (run.requiresCleanup) {
         this.patch(id, {
           notice:
-            "The task ended with an uncertain outcome. The affected desktop is being ended; your next task will start a new desktop.",
+            "The task ended after a tool failure or interruption. The affected desktop is being ended; your next task will start a new desktop.",
         });
         await runtime.desktop.end();
       }

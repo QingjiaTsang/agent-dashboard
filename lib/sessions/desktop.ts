@@ -63,7 +63,7 @@ export class SessionDesktop {
       runId,
     });
     const abort = new AbortController();
-    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(45_000)]);
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(90_000)]);
     this.controller = abort;
     this.operationId = context.operationId;
     this.store.set(this.state, {
@@ -104,16 +104,22 @@ export class SessionDesktop {
         );
         return result.data;
       } catch (reason) {
+        const failure =
+          signal.aborted && !abort.signal.aborted
+            ? new Error(
+                "Desktop preparation timed out. Remote cleanup may still be in progress; please retry. Any abandoned desktop is limited by its lease.",
+              )
+            : reason;
         if (this.controller === abort && !abort.signal.aborted)
           this.store.set(this.state, {
             connection: previous,
             phase: "error",
             error:
-              reason instanceof Error
-                ? reason.message
+              failure instanceof Error
+                ? failure.message
                 : "The desktop could not be prepared. Please retry.",
           });
-        throw reason;
+        throw failure;
       } finally {
         this.store.set(finishOperationAtom, {
           operationId: context.operationId,
